@@ -103,7 +103,8 @@
       return;
     }
     const name = user.profile?.fullName || user.email;
-    actions.innerHTML = `<a class="btn btn-quiet" href="/?open=account" aria-label="Tài khoản ${escapeHtml(name)}">${escapeHtml(name)}</a><button class="btn btn-primary btn-small" id="site-logout" type="button">Đăng xuất</button>`;
+    const initial = String(name || 'U').trim().charAt(0).toUpperCase();
+    actions.innerHTML = `<a class="btn btn-quiet nav-user-chip" href="/?open=account" aria-label="Tài khoản ${escapeHtml(name)}"><span class="nav-user-avatar" aria-hidden="true">${escapeHtml(initial)}</span><span class="nav-user-name">${escapeHtml(name)}</span></a><button class="btn btn-primary btn-small" id="site-logout" type="button">Đăng xuất</button>`;
   }
 
   header.className = 'topbar site-header';

@@ -1,1 +1,200 @@
-.s9-shell{width:min(1120px,calc(100% - 40px));margin:42px auto 72px;color:#172b4d}.s9-heading,.s9-panel-head{display:flex;align-items:center;justify-content:space-between;gap:24px}.s9-kicker{font-size:11px;letter-spacing:1.3px;font-weight:750;color:#175cd3}.s9-heading h1{margin:8px 0;font-size:clamp(30px,4vw,42px);letter-spacing:-1px}.s9-heading p,.s9-panel-head p{margin:0;color:#667085;max-width:680px}.s9-button{min-height:42px;display:inline-flex;align-items:center;justify-content:center;padding:0 15px;border:0;border-radius:9px;background:#175cd3;color:white;font-weight:700;text-decoration:none;cursor:pointer}.s9-secondary{background:#eef3fa;color:#344563}.s9-notice{min-height:22px;color:#b42318}.s9-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:22px 0}.s9-metric,.s9-panel{border:1px solid #e4e9f0;border-radius:16px;background:#fff;box-shadow:0 8px 24px rgba(23,43,77,.045)}.s9-metric{padding:19px}.s9-metric strong{display:block;font-size:28px;color:#175cd3}.s9-metric span{font-size:13px;color:#667085}.s9-panel{padding:23px;margin:18px 0}.s9-panel-head{margin-bottom:18px}.s9-panel h2{margin:6px 0;font-size:21px}.s9-panel-head p{font-size:13px}.s9-list{display:grid;gap:10px}.s9-job{padding:16px;border:1px solid #e4e9f0;border-radius:12px;display:grid;grid-template-columns:1fr auto;gap:8px 20px}.s9-job h3{margin:0 0 4px;font-size:16px}.s9-job p{margin:0;color:#667085;font-size:13px}.s9-job ul{grid-column:1/-1;margin:4px 0 0;padding-left:20px;color:#7a2e0e;font-size:13px}.s9-badge{align-self:start;padding:5px 9px;border-radius:20px;background:#fff0e8;color:#b54708;font-size:12px;font-weight:750}.s9-badge.high{background:#fee4e2;color:#b42318}.s9-empty{padding:20px;text-align:center;border:1px dashed #d0d5dd;border-radius:10px;color:#667085}.s9-table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:12px 10px;border-bottom:1px solid #edf0f5;text-align:left;vertical-align:top}th{color:#667085;font-weight:650}td:first-child{white-space:nowrap}.s9-privacy-link{display:inline-block;margin-top:8px;color:#175cd3;font-weight:700;text-decoration:none}.s9-footer{text-align:center;padding:24px;color:#667085;font-size:12px}@media(max-width:720px){.s9-shell{width:min(100% - 28px,1120px);margin-top:25px}.s9-heading,.s9-panel-head{align-items:flex-start;flex-direction:column}.s9-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.s9-metric{padding:14px}.s9-panel{padding:16px}.s9-job{grid-template-columns:1fr}.s9-job ul{grid-column:auto}.s9-panel-head .s9-button{width:100%}}
+/* Sprint 9 — Admin Trust & Safety Center */
+.s9-shell {
+  width: min(1240px, calc(100% - 40px));
+  margin: 38px auto 72px;
+  color: #0f172a;
+}
+
+.s9-heading,
+.s9-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.s9-heading h1 {
+  margin: 10px 0 8px;
+  font-size: clamp(32px, 4vw, 44px);
+}
+
+.s9-heading p,
+.s9-panel-head p {
+  margin: 0;
+  color: #64748b;
+  max-width: 680px;
+  font-size: 14.5px;
+}
+
+.s9-notice {
+  min-height: 22px;
+  margin: 14px 0;
+  color: #0f766e;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.s9-notice.error {
+  color: #dc2626;
+}
+
+.s9-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin: 22px 0;
+}
+
+.s9-metric {
+  padding: 22px;
+}
+
+.s9-metric strong {
+  display: block;
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: #1d4ed8;
+}
+
+.s9-metric span {
+  font-size: 13.5px;
+  color: #64748b;
+}
+
+.s9-panel {
+  padding: 26px;
+  margin: 20px 0;
+}
+
+.s9-panel-head {
+  margin-bottom: 18px;
+}
+
+.s9-panel h2 {
+  margin: 8px 0 4px;
+  font-size: 21px;
+  font-weight: 750;
+}
+
+.s9-list {
+  display: grid;
+  gap: 12px;
+}
+
+.s9-job {
+  padding: 18px 20px;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  background: #f8fafc;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px 20px;
+}
+
+.s9-job h3 {
+  margin: 0 0 4px;
+  font-size: 16.5px;
+  font-weight: 750;
+}
+
+.s9-job p {
+  margin: 0;
+  color: #64748b;
+  font-size: 13px;
+}
+
+.s9-job ul {
+  grid-column: 1 / -1;
+  margin: 6px 0 0;
+  padding-left: 20px;
+  color: #9a3412;
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+
+.s9-badge {
+  align-self: start;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  color: #b45309;
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.s9-badge.high {
+  background: #fef2f2;
+  border-color: #fecaca;
+  color: #dc2626;
+}
+
+.s9-empty {
+  padding: 28px;
+  text-align: center;
+  border: 1px dashed #cbd5e1;
+  border-radius: 14px;
+  color: #64748b;
+}
+
+.s9-table-wrap {
+  overflow-x: auto;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+}
+
+.s9-table-wrap table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+
+.s9-table-wrap th,
+.s9-table-wrap td {
+  padding: 12px 14px;
+  border-bottom: 1px solid #f1f5f9;
+  text-align: left;
+  vertical-align: top;
+}
+
+.s9-table-wrap th {
+  background: #f8fafc;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.s9-table-wrap tbody tr:hover {
+  background: #f8fafc;
+}
+
+.s9-table-wrap td:first-child {
+  white-space: nowrap;
+  color: #64748b;
+}
+
+.s9-privacy-link {
+  display: inline-block;
+  margin-top: 8px;
+  color: #1d4ed8;
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+@media (max-width: 760px) {
+  .s9-heading,
+  .s9-panel-head {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .s9-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .s9-job {
+    grid-template-columns: 1fr;
+  }
+}

@@ -1,36 +1,164 @@
-/* Shared navigation used by the homepage and every sprint page. */
-body{margin:0;font-family:var(--sans,Arial,sans-serif)}
-.site-header{display:flex;align-items:center;justify-content:space-between}
-.site-header .brand{display:flex;align-items:center;gap:11px;flex:none;text-decoration:none;font:800 22px/1 var(--display,Arial,sans-serif)}
-.site-header .brand-mark{flex:none}
-.site-header .brand-wordmark{font:800 15px/1 var(--sans,Arial,sans-serif);letter-spacing:1.7px}
-.site-header .site-nav{display:flex;align-items:center;flex:1;justify-content:center;margin:0 auto;min-width:0}
-.site-header .site-actions{display:flex;align-items:center;gap:17px;flex:none}
-.site-header .site-actions a{font-family:var(--sans,Arial,sans-serif);text-decoration:none;white-space:nowrap}
-.site-header .site-actions .btn-quiet{padding:12px 16px;background:transparent;color:#364b41;font-size:13px;font-weight:650}
-.site-header .site-actions .btn-primary{padding:12px 16px;border:0;border-radius:6px;background:var(--home-green,#173e33);color:#fff;font-size:12px;font-weight:700}
-.site-header .site-actions .btn-primary span{margin-left:16px;color:var(--home-lime,#d8ed9b)}
-.site-header .mobile-menu{display:none;flex:none;align-items:center;justify-content:center;background:transparent;font-size:20px}
-.site-header .site-nav a[aria-current="page"]{color:var(--home-green);font-weight:700}
-.site-header .site-nav a[aria-current="page"]::after{transform:scaleX(1)}
-.site-header .site-actions a{display:inline-flex;align-items:center;justify-content:center}
-@media(max-width:1100px){
-  .site-header{gap:14px;padding-inline:22px}
-  .site-header .site-nav{gap:14px;margin-left:12px}
-  .site-header .site-nav a{font-size:11px}
-  .site-header .site-actions{gap:5px}
-  .site-header .site-actions .btn-quiet{padding:9px 8px;font-size:11px}
-  .site-header .site-actions .btn-primary{padding:10px 11px;font-size:11px}
+/* Shared glassmorphic navigation bar used across homepage and all workspaces */
+body {
+  margin: 0;
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
-@media(max-width:980px){
-  .site-header{height:66px;padding-inline:18px}
-  .site-header .site-nav{display:none}
-  .site-header .mobile-menu{display:grid;place-items:center;margin-left:0}
-  .site-header .site-actions{margin-left:auto;margin-right:0;gap:4px}
-  .site-header .site-actions .btn-quiet{padding:8px 9px;font-size:11px}
-  .site-header .site-actions .btn-primary{padding:10px 12px;font-size:11px}
-  .site-header .desktop-nav.mobile-open{display:flex;position:absolute;top:65px;left:12px;right:12px;margin:0;padding:9px;background:#fff;border:1px solid var(--home-border);border-radius:9px;box-shadow:0 15px 35px #18392b18;flex-direction:column;gap:0;align-items:stretch}
-  .site-header .desktop-nav.mobile-open a{padding:14px;border-bottom:1px solid #edf0eb;font-size:13px}
-  .site-header .desktop-nav.mobile-open a:last-child{border-bottom:0}
-  .site-header .desktop-nav.mobile-open a:after{display:none}
+
+.site-header {
+  position: sticky;
+  top: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 70px;
+  padding: 0 max(24px, calc((100vw - 1240px) / 2));
+  gap: 20px;
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(18px) saturate(180%);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  border-bottom: 1px solid rgba(226, 232, 240, 0.9);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
+}
+
+.site-header .brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+  text-decoration: none;
+}
+
+.site-header .brand-mark {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #1d4ed8, #0f3ca6);
+  display: grid;
+  place-items: center;
+  flex: none;
+  box-shadow: 0 4px 10px rgba(29, 78, 216, 0.22);
+}
+
+.site-header .brand-mark img {
+  width: 24px;
+  height: 24px;
+  display: block;
+}
+
+.site-header .brand-wordmark {
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: #0f172a;
+}
+
+.site-header .site-nav {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  gap: 6px;
+  margin: 0 auto;
+  min-width: 0;
+}
+
+.site-header .site-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.site-header .site-actions a,
+.site-header .site-actions button {
+  font-family: inherit;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.site-header .nav-user-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 12px 0 6px !important;
+  border: 1px solid #e2e8f0 !important;
+  border-radius: 999px !important;
+  background: #f8fafc !important;
+  color: #0f172a !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.site-header .nav-user-chip:hover {
+  background: #eff6ff !important;
+  border-color: #bfdbfe !important;
+  color: #1d4ed8 !important;
+}
+
+.site-header .nav-user-avatar {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #1d4ed8, #0d9488);
+  color: #ffffff !important;
+  font-size: 11px;
+  font-weight: 700;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+}
+
+.site-header .nav-user-name {
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.site-header .mobile-menu {
+  display: none;
+  flex: none;
+  width: 38px;
+  height: 38px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 18px;
+  cursor: pointer;
+}
+
+@media (max-width: 1020px) {
+  .site-header {
+    height: 64px;
+    padding-inline: 16px;
+  }
+  .site-header .site-nav {
+    display: none;
+  }
+  .site-header .mobile-menu {
+    display: grid;
+    place-items: center;
+  }
+  .site-header .site-actions {
+    margin-left: auto;
+  }
+  .site-header .nav-user-name {
+    max-width: 105px;
+  }
+}
+
+@media (max-width: 480px) {
+  .site-header .nav-user-name {
+    display: none;
+  }
+  .site-header .nav-user-chip {
+    padding: 0 5px !important;
+  }
 }

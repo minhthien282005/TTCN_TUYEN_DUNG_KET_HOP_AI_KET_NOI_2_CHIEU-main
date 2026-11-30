@@ -1,7 +1,41 @@
-# Ketnoi — kết nối tuyển dụng hai chiều
+# Ketnoi — Nền tảng tuyển dụng kết hợp AI kết nối hai chiều
 
-Đồ án nền tảng tuyển dụng thông minh. Yêu cầu Node.js 20 trở lên; chạy từ thư mục gốc bằng `npm.cmd start`, sau đó mở [http://localhost:3000](http://localhost:3000).
+Đồ án nền tảng tuyển dụng thông minh kết nối hai chiều giữa **Sinh viên / Người tìm việc**, **Nhà tuyển dụng** và **Quản trị viên**, xây dựng xuyên suốt từ Sprint 0 đến Sprint 11 trên nền Node.js (`>= 20`) thuần không phụ thuộc thư viện ngoài.
 
-Mã và tài liệu Sprint 1–5 nằm trong từng thư mục Sprint. Mở `/jobs.html` để tìm việc, `/employer.html` để quản lý tin, `/cv.html` để quản lý CV, `/applications.html` để theo dõi hồ sơ, `/ats.html` để quản lý ứng viên, `/matches.html` để xem gợi ý và `/ai-tools.html` để tạo nội dung tuyển dụng/CV có AI hỗ trợ.
+## Khởi chạy nhanh
 
-Sprint 5 bổ sung matching hai chiều, giải thích gợi ý, thông báo tự động, chat AI trang chủ và công cụ tạo/tối ưu mô tả tuyển dụng, nội dung CV; xem [tài liệu Sprint 5](<Sprint 5_ Matching hai chiều, Giải thích & Hoàn thiện/readme.md>).
+```bash
+# Khởi tạo dữ liệu mẫu (nếu cần)
+npm.cmd run seed:demo
+
+# Chạy máy chủ (mặc định tại http://localhost:3000)
+npm.cmd start
+```
+
+Mở trình duyệt tại [http://localhost:3000](http://localhost:3000). Trong hộp thoại **Đăng nhập**, có sẵn bộ chọn **Tài khoản mẫu** cho cả 3 vai trò (Sinh viên, Nhà tuyển dụng, Quản trị viên — mật khẩu dùng chung: `KetnoiDemo2026!`).
+
+## Bản đồ chức năng chính
+
+| Phân hệ | Đường dẫn | Vai trò | Mô tả |
+| :--- | :--- | :--- | :--- |
+| **Trang chủ & Tài khoản** | `/` | Tất cả | Đăng ký, xác minh email, đăng nhập, onboarding 3 bước, quản lý hồ sơ năng lực, Trợ lý AI trang chủ. |
+| **Tìm kiếm việc làm** | `/jobs.html`, `/job.html` | Tất cả / Sinh viên | Tìm kiếm tiếng Việt không dấu, từ đồng nghĩa, lọc nâng cao, SEO JSON-LD, lưu tin, báo cáo & chặn doanh nghiệp. |
+| **Việc đã lưu & Riêng tư** | `/my-jobs.html` | Sinh viên | Quản lý nhóm tin đã lưu, lịch sử xem việc, chế độ hiển thị hồ sơ (`private` / `invited` / `public`). |
+| **Không gian nhà tuyển dụng** | `/employer.html`, `/employer-profile.html` | Nhà tuyển dụng | Hồ sơ doanh nghiệp, tải giấy phép xác minh, đăng tuyển, nhân bản, gia hạn, cấu hình trọng số đánh giá. |
+| **Pipeline CV & Embedding** | `/cv.html` | Sinh viên | Tải lên PDF/DOCX, tự động bóc tách thông tin (hỗ trợ OCR & Ollama nội bộ), rà soát độ tin cậy và vector hóa hồ sơ. |
+| **Ứng tuyển & ATS Kanban** | `/apply.html`, `/applications.html`, `/ats.html` | Sinh viên / Nhà tuyển dụng | Nộp đơn chống trùng (`Idempotency-Key`), câu hỏi Knock-out, bảng kéo thả ATS Kanban có khóa lạc quan (`expectedVersion`). |
+| **Matching & Công cụ AI** | `/matches.html`, `/ai-tools.html` | Sinh viên / Nhà tuyển dụng | Ghép nối hai chiều có giải thích lý do khớp, công cụ AI tạo nháp mô tả công việc (JD) và mục kinh nghiệm CV. |
+| **Kết nối & Chat Realtime** | `/network.html` | Sinh viên / Nhà tuyển dụng | Sourcing hồ sơ công khai, gửi lời mời / bày tỏ quan tâm, tạo Mutual Match và nhắn tin trực tiếp qua SSE. |
+| **Phỏng vấn & Offer** | `/interviews.html` | Sinh viên / Nhà tuyển dụng | Đề xuất/xác nhận/hoàn tất lịch phỏng vấn, gửi và phản hồi thư mời làm việc (Offer), cảnh báo nhắc lịch 24h. |
+| **AI Career Coach** | `/coach.html` | Sinh viên | Phân tích khoảng trống kỹ năng, tạo lộ trình học 4 tuần và phòng luyện phỏng vấn chấm điểm theo khung STAR. |
+| **Quản trị & An toàn dữ liệu** | `/moderation.html`, `/admin.html`, `/privacy.html` | Admin / Tất cả | Kiểm duyệt doanh nghiệp & tin đăng, quét tự động tin có rủi ro lừa đảo, quản lý đồng ý AI và xuất dữ liệu JSON cá nhân. |
+| **Gợi ý AI thích nghi** | `/recommendations.html`, `/quality.html` | Sinh viên / NTD / Admin | Sắp xếp lại gợi ý theo embedding ngữ nghĩa + phản hồi cá nhân ("Hữu ích" / "Ít phù hợp") và bảng theo dõi chất lượng ranker. |
+
+## Kiểm tra cú pháp & Chạy kiểm thử
+
+```bash
+npm.cmd run check
+npm.cmd test
+```
+
+Xem chi tiết biến môi trường tại [Sprint 1 .env.example](<Sprint 1_ Tài khoản, Phân quyền & Hồ sơ Sinh viên/.env.example>) và tài liệu ổn định hệ thống tại [Sprint 11 readme.md](<Sprint 11_ Ổn định, Kiểm thử toàn diện & Triển khai Production/readme.md>).

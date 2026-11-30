@@ -313,7 +313,9 @@ function updateNav() {
     window.ketnoiUpdateSiteNav?.(null);
     return;
   }
-  actions.innerHTML = `<button class="btn btn-quiet" id="account-button">${escapeHtml(currentUser.profile?.fullName || currentUser.email)}</button><button class="btn btn-primary btn-small" id="logout-button">Đăng xuất</button>`;
+  const displayName = currentUser.profile?.fullName || currentUser.email;
+  const initial = String(displayName || 'U').trim().charAt(0).toUpperCase();
+  actions.innerHTML = `<button class="btn btn-quiet nav-user-chip" id="account-button" type="button"><span class="nav-user-avatar" aria-hidden="true">${escapeHtml(initial)}</span><span class="nav-user-name">${escapeHtml(displayName)}</span></button><button class="btn btn-primary btn-small" id="logout-button" type="button">Đăng xuất</button>`;
   actions.querySelector('#account-button').addEventListener('click', () => openDashboard(currentUser));
   window.ketnoiUpdateSiteNav?.(currentUser);
 }
