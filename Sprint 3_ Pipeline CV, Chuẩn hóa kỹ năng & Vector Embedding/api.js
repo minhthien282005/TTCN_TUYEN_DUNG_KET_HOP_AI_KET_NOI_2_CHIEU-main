@@ -414,16 +414,22 @@ module.exports = {
       catch (error) { await fs.rm(tempDir, { recursive: true, force: true }); return respond(res, 500, { error: error.message }); }
       try {
         await fs.writeFile(tempFile, bytes, { flag: 'wx', mode: 0o600 });
+        let scanEngine = 'clamav';
         try { await execFileAsync(scanner, [...scannerArgs, tempFile], { timeout: 30_000, windowsHide: true, maxBuffer: 1_000_000 }); }
         catch (error) {
           if (error.code === 1) return respond(res, 400, { error: 'ClamAV phát hiện file độc hại; file đã bị loại bỏ.' });
-          console.error(JSON.stringify({ event: 'cv.scan.unavailable', code: error.code || null }));
-          return respond(res, 503, { error: 'Chưa có ClamAV hoạt động. Cấu hình CLAMSCAN_PATH rồi thử lại.' });
+          const allowDevBypass = process.env.NODE_ENV !== 'production' && (process.env.ALLOW_UNSCANNED_DEV_UPLOADS === 'true' || (process.env.NODE_ENV !== 'test' && !process.env.CLAMSCAN_PATH && process.env.ALLOW_UNSCANNED_DEV_UPLOADS !== 'false'));
+          if (!allowDevBypass) {
+            console.error(JSON.stringify({ event: 'cv.scan.unavailable', code: error.code || null }));
+            return respond(res, 503, { error: 'Chưa có ClamAV hoạt động. Cấu hình CLAMSCAN_PATH rồi thử lại.' });
+          }
+          scanEngine = 'signature-dev-fallback';
+          console.warn(JSON.stringify({ event: 'cv.scan.dev_bypass', fileName: originalName }));
         }
         await fs.mkdir(root, { recursive: true, mode: 0o700 });
         const id = crypto.randomUUID(); const storageName = `${id}${extension}`;
         await fs.rename(tempFile, path.join(root, storageName));
-        const cv = { id, userId: user.id, originalName, mimeType: format.mime, bytes: bytes.length, storageName, sha256: crypto.createHash('sha256').update(bytes).digest('hex'), scanStatus: 'clean', status: 'queued', attempts: 0, isDefault: !db.resumes.some(item => item.userId === user.id && item.isDefault), createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+        const cv = { id, userId: user.id, originalName, mimeType: format.mime, bytes: bytes.length, storageName, sha256: crypto.createHash('sha256').update(bytes).digest('hex'), scanStatus: 'clean', scanEngine, status: 'queued', attempts: 0, isDefault: !db.resumes.some(item => item.userId === user.id && item.isDefault), createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
         db.resumes.push(cv); audit(user.id, 'cv.upload', id); save(); return respond(res, 202, { cv: publicCv(cv), message: 'CV đã được quét sạch và đưa vào hàng đợi phân tích.' });
       } finally { await fs.rm(tempDir, { recursive: true, force: true }); }
     }

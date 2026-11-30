@@ -8,6 +8,8 @@
   const empty = text => `<div class="s7-empty">${text}</div>`;
   function render(data, role) {
     $('#s7-applications-panel').hidden = role !== 'employer';
+    const topLink = document.querySelector('.s7-link');
+    if (topLink && role === 'employer') { topLink.href = '/ats.html'; topLink.textContent = 'Quản lý ATS →'; }
     if (role === 'employer') $('#s7-applications').innerHTML = data.applications.length ? data.applications.filter(app => !['rejected', 'withdrawn', 'hired'].includes(app.status)).map(app => `<div class="s7-item"><h3>${esc(app.jobTitle)} · ${esc(app.candidateName)}</h3><p>Trạng thái: ${esc(labels[app.status] || app.status)}</p><div class="s7-actions">${button('Lên lịch phỏng vấn', 'schedule', app.id)}${button('Gửi offer', 'send-offer', app.id, 'secondary')}</div></div>`).join('') : empty('Chưa có hồ sơ cần xử lý.');
     const upcoming = data.interviews.filter(item => item.status === 'confirmed' && Date.parse(item.startsAt) > Date.now()).length;
     $('#s7-metrics').innerHTML = `<div class="s7-metric"><strong>${upcoming}</strong><span>Lịch sắp diễn ra</span></div><div class="s7-metric"><strong>${data.alerts.pendingConfirmations}</strong><span>Lời mời phỏng vấn chờ phản hồi</span></div><div class="s7-metric"><strong>${data.alerts.pendingOffers}</strong><span>Offer đang chờ phản hồi</span></div><div class="s7-metric"><strong>${data.alerts.staleApplications}</strong><span>Hồ sơ quá 7 ngày chưa cập nhật</span></div>`;
@@ -24,28 +26,64 @@
   document.addEventListener('click', async event => {
     const target = event.target.closest('[data-action]'); if (!target) return;
     const { action, id } = target.dataset;
-    if (action === 'schedule' || action === 'send-offer') {
-      let body; let route;
-      if (action === 'schedule') {
-        const when = prompt('Thời gian phỏng vấn (YYYY-MM-DDTHH:mm, giờ địa phương):'); if (!when) return;
-        if (!Number.isFinite(Date.parse(when))) { alert('Thời gian không hợp lệ.'); return; }
-        const mode = prompt('Hình thức: online, onsite hoặc phone', 'online'); if (!mode) return;
-        const place = prompt(mode === 'online' ? 'Liên kết cuộc họp (https://...)' : 'Địa điểm hoặc số điện thoại:'); if (!place) return;
-        body = { startsAt: new Date(when).toISOString(), mode, ...(mode === 'online' ? { meetingUrl: place } : { location: place }), durationMinutes: 60 };
-        route = `/api/sprint7/applications/${encodeURIComponent(id)}/interviews`;
-      } else {
-        const minimum = Number(prompt('Mức lương tối thiểu (VND):', '10000000')); const maximum = Number(prompt('Mức lương tối đa (VND):', String(minimum)));
-        if (!Number.isFinite(minimum) || !Number.isFinite(maximum)) return;
-        body = { salaryMin: minimum, salaryMax: maximum, currency: 'VND', terms: prompt('Điều khoản offer (có thể để trống):', '') || '' };
-        route = `/api/sprint7/applications/${encodeURIComponent(id)}/offers`;
-      }
+    if (action === 'schedule') {
+      const defaultDate = new Date(Date.now() + 24 * 3600_000);
+      defaultDate.setMinutes(0, 0, 0);
+      const localIso = new Date(defaultDate.getTime() - defaultDate.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+      const form = await window.ketnoiDialog({
+        title: 'Lên lịch phỏng vấn',
+        description: 'Chọn thời gian, hình thức và liên kết hoặc địa điểm phỏng vấn cho ứng viên.',
+        submitLabel: 'Gửi lời mời phỏng vấn',
+        fields: [
+          { name: 'startsAt', label: 'Thời gian phỏng vấn *', type: 'datetime-local', value: localIso, required: true },
+          { name: 'durationMinutes', label: 'Thời lượng (phút) *', type: 'number', min: 15, max: 240, step: 15, value: '60', required: true },
+          { name: 'mode', label: 'Hình thức *', type: 'select', value: 'online', required: true, options: [{ value: 'online', label: 'Trực tuyến (Online)' }, { value: 'onsite', label: 'Tại văn phòng (Onsite)' }, { value: 'phone', label: 'Điện thoại (Phone)' }] },
+          { name: 'place', label: 'Liên kết họp (https://...) hoặc địa điểm *', type: 'text', placeholder: 'https://meet.google.com/... hoặc địa chỉ văn phòng', required: true, maxLength: 500 },
+          { name: 'notes', label: 'Ghi chú chuẩn bị cho ứng viên', type: 'textarea', placeholder: 'Nội dung trao đổi, người phỏng vấn…', maxLength: 1000 }
+        ]
+      });
+      if (!form) return;
+      const parsedTime = Date.parse(form.startsAt);
+      if (!Number.isFinite(parsedTime)) { alert('Thời gian không hợp lệ.'); return; }
+      const body = { startsAt: new Date(parsedTime).toISOString(), mode: form.mode, durationMinutes: Number(form.durationMinutes) || 60, notes: form.notes || '', ...(form.mode === 'online' && /^https?:\/\//i.test(form.place.trim()) ? { meetingUrl: form.place.trim() } : form.mode === 'online' ? { meetingUrl: form.place.trim() } : { location: form.place.trim() }) };
       target.disabled = true;
-      try { await api(route, { method: 'POST', body: JSON.stringify(body) }); await load(); alert('Đã gửi cập nhật thành công.'); } catch (error) { alert(error.message); target.disabled = false; }
+      try { await api(`/api/sprint7/applications/${encodeURIComponent(id)}/interviews`, { method: 'POST', body: JSON.stringify(body) }); await load(); alert('Đã gửi lời mời phỏng vấn thành công.'); } catch (error) { alert(error.message); target.disabled = false; }
       return;
+    }
+    if (action === 'send-offer') {
+      const defaultExpiry = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10);
+      const form = await window.ketnoiDialog({
+        title: 'Gửi thư mời làm việc (Offer)',
+        description: 'Nhập mức đãi ngộ và hạn phản hồi cho ứng viên.',
+        submitLabel: 'Gửi Offer',
+        fields: [
+          { name: 'salaryMin', label: 'Mức lương tối thiểu (VND/tháng) *', type: 'number', min: 0, step: 500000, value: '10000000', required: true },
+          { name: 'salaryMax', label: 'Mức lương tối đa (VND/tháng) *', type: 'number', min: 0, step: 500000, value: '15000000', required: true },
+          { name: 'expiresAt', label: 'Hạn phản hồi *', type: 'date', value: defaultExpiry, required: true },
+          { name: 'terms', label: 'Chế độ & điều khoản chính', type: 'textarea', placeholder: 'Thời gian thử việc, phụ cấp, ngày bắt đầu dự kiến…', maxLength: 3000 }
+        ]
+      });
+      if (!form) return;
+      const body = { salaryMin: Number(form.salaryMin), salaryMax: Number(form.salaryMax), currency: 'VND', expiresAt: new Date(`${form.expiresAt}T23:59:59`).toISOString(), terms: form.terms || '' };
+      target.disabled = true;
+      try { await api(`/api/sprint7/applications/${encodeURIComponent(id)}/offers`, { method: 'POST', body: JSON.stringify(body) }); await load(); alert('Đã gửi offer thành công.'); } catch (error) { alert(error.message); target.disabled = false; }
+      return;
+    }
+    let notePayload = {};
+    if (['decline', 'cancel', 'decline-offer'].includes(action)) {
+      const form = await window.ketnoiDialog({
+        title: action === 'cancel' ? 'Hủy lịch phỏng vấn' : action === 'decline-offer' ? 'Từ chối Offer' : 'Từ chối lịch phỏng vấn',
+        description: 'Bạn có thể để lại ghi chú ngắn để phía bên kia nắm thông tin.',
+        submitLabel: 'Xác nhận',
+        danger: true,
+        fields: [{ name: 'note', label: 'Ghi chú (không bắt buộc)', type: 'textarea', maxLength: 500, placeholder: 'Lý do hoặc đề xuất khung giờ khác…' }]
+      });
+      if (!form) return;
+      notePayload = { note: form.note || '' };
     }
     const route = action === 'accept' || action === 'decline-offer' ? `/api/sprint7/offers/${encodeURIComponent(id)}/${action === 'accept' ? 'accept' : 'decline'}` : `/api/sprint7/interviews/${encodeURIComponent(id)}/${action}`;
     target.disabled = true;
-    try { await api(route, { method: 'POST', body: JSON.stringify({}) }); await load(); alert('Đã cập nhật thành công.'); } catch (error) { alert(error.message); target.disabled = false; }
+    try { await api(route, { method: 'POST', body: JSON.stringify(notePayload) }); await load(); alert('Đã cập nhật thành công.'); } catch (error) { alert(error.message); target.disabled = false; }
   });
   async function load() { try { const me = await api('/api/me'); if (!me.user) { alert('Đăng nhập để quản lý lịch phỏng vấn và offer.'); return; } const data = await api('/api/sprint7/dashboard'); render(data, me.user.role); } catch (error) { alert(error.message); } }
   load();

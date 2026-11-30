@@ -50,7 +50,25 @@ button:disabled{opacity:.58;cursor:wait!important}
 .s5-home-jobs{max-width:1240px!important;padding-top:54px!important}.s5-home-jobs-heading h2{color:var(--kn-ink)!important}.s5-home-jobs-heading>a{color:var(--kn-blue)!important}.s5-home-job-card{padding:19px!important;border:1px solid var(--kn-line)!important;border-radius:14px!important;box-shadow:0 5px 18px rgba(23,43,77,.045)!important}.s5-home-job-card:hover{border-color:#b7d1f4!important;box-shadow:var(--kn-shadow-hover)!important}.s5-home-job-card h3{color:var(--kn-ink)!important;font-size:16px!important}.s5-home-company-mark{background:#eaf2ff!important;color:var(--kn-blue)!important}.s5-home-relevance{background:#e7f7f3!important;color:#087e76!important}
 .audience-section,.how-section,.s5-home-jobs{background:var(--kn-paper)!important}.audience-card{border:1px solid var(--kn-line)!important;border-radius:18px!important;box-shadow:var(--kn-shadow)!important}.student-card{background:linear-gradient(140deg,#eef5ff,#fff)!important}.employer-card{background:linear-gradient(140deg,#eaf8f4,#fff)!important}.audience-link{color:var(--kn-blue)!important}.closing-cta{background:linear-gradient(120deg,#123e74,#175cd3)!important;border-radius:22px!important;color:#fff!important}
 
-/* Shared content surfaces and clear action hierarchy across Sprint 2–8. */
+/* Shared content surfaces and clear action hierarchy across Sprint 2–10, notification badge and modal dialogs. */
+.nav-unread-badge{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;margin-left:5px;padding:0 5px;border-radius:99px;background:var(--kn-blue);color:#fff;font-size:11px;font-weight:700;line-height:1}
+.kn-dialog{width:min(460px,calc(100vw - 32px));padding:0;border:1px solid var(--kn-line);border-radius:18px;background:#fff;color:var(--kn-ink);box-shadow:0 24px 60px rgba(23,43,77,.22)}
+.kn-dialog::backdrop{background:rgba(15,23,42,.45);backdrop-filter:blur(3px)}
+.kn-dialog-form{display:grid;gap:14px;padding:24px}
+.kn-dialog-form h3{margin:0;font-size:19px;font-weight:750;color:var(--kn-ink)}
+.kn-dialog-desc{margin:0;color:var(--kn-muted);font-size:14px;line-height:1.5}
+.kn-dialog-field{display:grid;gap:6px;font-size:13px;font-weight:650;color:var(--kn-ink-soft)}
+.kn-dialog-field :is(input,select,textarea){width:100%;box-sizing:border-box;min-height:42px;padding:9px 12px;border:1px solid #d7deea;border-radius:9px;background:#fff;color:var(--kn-ink);font:inherit;font-weight:450}
+.kn-dialog-field textarea{min-height:84px;resize:vertical}
+.kn-dialog-field :is(input,select,textarea):focus{border-color:#75a9f5;box-shadow:0 0 0 3px #eaf2ff;outline:0}
+.kn-dialog-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:6px}
+.kn-dialog-cancel,.kn-dialog-submit{min-height:40px;padding:9px 16px;border-radius:9px;font-size:13px;font-weight:700;cursor:pointer;border:1px solid var(--kn-line);background:#f8fafc;color:var(--kn-ink-soft)}
+.kn-dialog-submit{border:0;background:var(--kn-blue);color:#fff}
+.kn-dialog-submit:hover{background:var(--kn-blue-dark)}
+.kn-dialog-submit.is-danger{background:#fff1f1;color:#b42318;border:1px solid #fecdca}
+.s9-shell,.s9-privacy-shell,.s10-shell,.s10-q-shell{max-width:1180px;margin-inline:auto;color:var(--kn-ink)}
+:is(.s9-card,.s9-privacy-card,.s9-metric,.s10-card,.s10-q-metric){border-color:var(--kn-line)!important;border-radius:16px!important;background:#fff!important;box-shadow:var(--kn-shadow)!important}
+.s7-metrics{grid-template-columns:repeat(4,minmax(0,1fr))}
 .s2-shell,.s3-shell,.s4-shell,.s5-shell,.s7-wrap,.s8-wrap{color:var(--kn-ink)!important}
 .s2-shell,.s3-shell,.s4-shell,.s5-shell{width:min(1200px,calc(100% - 40px))!important;padding-top:35px!important;padding-bottom:65px!important}
 .s2-shell,.s3-shell,.s4-shell,.s5-shell{background:transparent!important}

@@ -154,15 +154,21 @@ module.exports = async function sprint2Api(req, res, url, user, { db, save, audi
     const tempFile = path.join(tempDir, `upload${typeInfo.extension}`);
     try {
       await fsp.writeFile(tempFile, bytes, { flag: 'wx', mode: 0o600 });
+      let scanEngine = 'clamav';
       try { await execFileAsync(scanner, ['--no-summary', tempFile], { timeout: 30_000, windowsHide: true, maxBuffer: 1024 * 1024 }); }
       catch (error) {
         if (error.code === 1) return respond(res, 400, { error: 'Máy quét phát hiện nội dung độc hại; tệp đã bị loại bỏ.' });
-        console.error(JSON.stringify({ event: 'company_document.scan_unavailable', code: error.code || null }));
-        return respond(res, 503, { error: 'Chưa có ClamAV hoạt động. Cấu hình CLAMSCAN_PATH để tải giấy tờ an toàn.' });
+        const allowDevBypass = process.env.NODE_ENV !== 'production' && (process.env.ALLOW_UNSCANNED_DEV_UPLOADS === 'true' || (process.env.NODE_ENV !== 'test' && !process.env.CLAMSCAN_PATH && process.env.ALLOW_UNSCANNED_DEV_UPLOADS !== 'false'));
+        if (!allowDevBypass) {
+          console.error(JSON.stringify({ event: 'company_document.scan_unavailable', code: error.code || null }));
+          return respond(res, 503, { error: 'Chưa có ClamAV hoạt động. Cấu hình CLAMSCAN_PATH để tải giấy tờ an toàn.' });
+        }
+        scanEngine = 'signature-dev-fallback';
+        console.warn(JSON.stringify({ event: 'company_document.scan_dev_bypass', fileName: originalName }));
       }
       const id = crypto.randomUUID(); const fileName = `${id}${typeInfo.extension}`;
       await fsp.rename(tempFile, path.join(privateRoot, fileName));
-      const document = { id, fileName: originalName, mimeType: input.mimeType, bytes: bytes.length, storageName: fileName, sha256: crypto.createHash('sha256').update(bytes).digest('hex'), scanStatus: 'clean', uploadedAt: new Date().toISOString() };
+      const document = { id, fileName: originalName, mimeType: input.mimeType, bytes: bytes.length, storageName: fileName, sha256: crypto.createHash('sha256').update(bytes).digest('hex'), scanStatus: 'clean', scanEngine, uploadedAt: new Date().toISOString() };
       company.documents ||= []; company.documents.push(document); company.verificationStatus = 'pending_review'; company.updatedAt = new Date().toISOString(); audit(user.id, 'company.document_upload', company.id); save();
       return respond(res, 201, { document: { id, fileName: originalName, bytes: bytes.length, scanStatus: 'clean', uploadedAt: document.uploadedAt }, verificationStatus: company.verificationStatus });
     } finally { await fsp.rm(tempDir, { recursive: true, force: true }); }

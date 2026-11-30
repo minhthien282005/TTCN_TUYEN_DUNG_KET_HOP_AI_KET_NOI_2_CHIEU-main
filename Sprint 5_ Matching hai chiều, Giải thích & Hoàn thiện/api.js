@@ -41,7 +41,8 @@ function scorePair(profile, job, resumeSkills = []) {
 function candidateScore(user, job, db) { return scorePair(user.profile, job, cvData(db, user.id)); }
 function studentMatches(db, user) {
   const alreadyApplied = new Set((db.applications || []).filter(item => item.studentId === user.id).map(item => item.jobId));
-  return liveJobs(db).filter(job => !alreadyApplied.has(job.id)).map(job => ({ job, company: db.companies.find(company => company.id === job.companyId), match: candidateScore(user, job, db) }))
+  const blockedCompanies = new Set(user.blockedCompanyIds || []);
+  return liveJobs(db).filter(job => !alreadyApplied.has(job.id) && !blockedCompanies.has(job.companyId)).map(job => ({ job, company: db.companies.find(company => company.id === job.companyId), match: candidateScore(user, job, db) }))
     .filter(item => item.match.score >= 35).sort((a, b) => b.match.score - a.match.score).slice(0, 30)
     .map(({ job, company, match }) => ({ id: job.id, slug: job.slug, title: job.title, company: company?.name || 'Doanh nghiệp', companyVerified: company?.verificationStatus === 'verified', location: job.location, workMode: job.workMode, type: job.type, salaryMin: job.salaryMin, salaryMax: job.salaryMax, skills: values(job.skillCriteria || job.skills), publishedAt: job.publishedAt, score: match.score, matchedSkills: match.matchedSkills, missingSkills: match.missingSkills, reasons: match.reasons, href: `/jobs/${encodeURIComponent(job.slug || 'viec-lam')}--${encodeURIComponent(job.id)}` }));
 }
@@ -49,7 +50,7 @@ function employerMatches(db, user) {
   const company = companyFor(db, user); if (!company) return [];
   const jobs = liveJobs(db).filter(job => job.companyId === company.id);
   const applied = new Set((db.applications || []).filter(item => item.companyId === company.id).map(item => item.studentId));
-  return jobs.flatMap(job => (db.users || []).filter(candidate => candidate.role === 'student' && !candidate.deletedAt && candidate.profile?.visibility === 'public' && !applied.has(candidate.id)).map(candidate => {
+  return jobs.flatMap(job => (db.users || []).filter(candidate => candidate.role === 'student' && !candidate.deletedAt && !candidate.lockedAt && candidate.profile?.visibility === 'public' && !applied.has(candidate.id) && !(candidate.blockedCompanyIds || []).includes(company.id)).map(candidate => {
     const match = candidateScore(candidate, job, db);
     return { job: { id: job.id, title: job.title }, candidate: { id: candidate.id, name: text(candidate.profile?.fullName || candidate.name, 100), major: text(candidate.profile?.major, 120), school: text(candidate.profile?.school, 120), location: text(candidate.profile?.location, 100), skills: [...new Set([...(candidate.profile?.skills || []), ...cvData(db, candidate.id)])].slice(0, 12), desiredRoles: (candidate.profile?.desiredRoles || []).slice(0, 4), experienceCount: (candidate.profile?.experiences || []).length + (candidate.profile?.projects || []).length }, ...match };
   })).filter(item => item.score >= 45).sort((a, b) => b.score - a.score).slice(0, 60);

@@ -51,7 +51,12 @@ $('#my-jobs').addEventListener('click', async event => {
     const kind = ['clone', 'pause', 'close', 'renew'].find(key => action.hasAttribute(`data-${key}`)); const id = action.dataset[kind];
     try {
       if (kind === 'clone') await api(`/api/employer/jobs/${encodeURIComponent(id)}/clone`, { method: 'POST', body: '{}' });
-      else if (kind === 'renew') { const expiresAt = prompt('Nhập ngày hết hạn mới (YYYY-MM-DD):'); if (!expiresAt) return; await api(`/api/employer/jobs/${encodeURIComponent(id)}/renew`, { method: 'POST', body: JSON.stringify({ expiresAt }) }); }
+      else if (kind === 'renew') {
+        const defaultDate = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
+        const form = window.ketnoiDialog ? await window.ketnoiDialog({ title: 'Gia hạn tin tuyển dụng', description: 'Chọn hạn đăng mới (tối đa 90 ngày tới). Tin sẽ được gửi kiểm duyệt lại.', submitLabel: 'Gia hạn & gửi duyệt', fields: [{ name: 'expiresAt', label: 'Ngày hết hạn mới *', type: 'date', value: defaultDate, required: true }] }) : { expiresAt: prompt('Nhập ngày hết hạn mới (YYYY-MM-DD):', defaultDate) };
+        if (!form?.expiresAt) return;
+        await api(`/api/employer/jobs/${encodeURIComponent(id)}/renew`, { method: 'POST', body: JSON.stringify({ expiresAt: form.expiresAt }) });
+      }
       else await api(`/api/employer/jobs/${encodeURIComponent(id)}/status`, { method: 'PATCH', body: JSON.stringify({ status: kind === 'pause' ? 'paused' : 'closed' }) });
       notice('Đã cập nhật trạng thái tin.'); await loadJobs();
     } catch (error) { notice(error.message, true); }

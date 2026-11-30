@@ -15,7 +15,8 @@ const studentOnly = (res, user) => user ? (user.role === 'student' ? true : (sen
 
 function targetJobs(db, user) {
   const applicationCounts = activeApplicationCounts(db);
-  return (db.jobs || []).filter(job => job.status === 'published' && hasOpenPositions(db, job, applicationCounts) && (!job.expiresAt || Date.parse(job.expiresAt) > Date.now()) && (db.companies || []).some(company => company.id === job.companyId && company.verificationStatus === 'verified'))
+  const blockedCompanies = new Set(user.blockedCompanyIds || []);
+  return (db.jobs || []).filter(job => !blockedCompanies.has(job.companyId) && job.status === 'published' && hasOpenPositions(db, job, applicationCounts) && (!job.expiresAt || Date.parse(job.expiresAt) > Date.now()) && (db.companies || []).some(company => company.id === job.companyId && company.verificationStatus === 'verified'))
     .map(job => {
       const required = (job.skillCriteria || job.skills || []).map(item => typeof item === 'string' ? item : item.skill || item.name || '').filter(Boolean);
       const known = new Set(allStudentSkills(db, user).map(norm));

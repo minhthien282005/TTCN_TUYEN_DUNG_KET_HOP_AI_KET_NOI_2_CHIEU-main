@@ -14,7 +14,16 @@ const liveJob = (db, id) => {
   const company = job && (db.companies || []).find(item => item.id === job.companyId && item.verificationStatus === 'verified');
   return job && company ? { job, company } : null;
 };
-const blocked = (db, left, right) => (db.sprint6Blocks || []).some(item => (item.blockerId === left && item.blockedId === right) || (item.blockerId === right && item.blockedId === left));
+const blocked = (db, left, right) => {
+  if ((db.sprint6Blocks || []).some(item => (item.blockerId === left && item.blockedId === right) || (item.blockerId === right && item.blockedId === left))) return true;
+  const userA = (db.users || []).find(item => item.id === left);
+  const userB = (db.users || []).find(item => item.id === right);
+  const companyA = userA?.role === 'employer' ? companyFor(db, userA) : null;
+  const companyB = userB?.role === 'employer' ? companyFor(db, userB) : null;
+  if (companyA && (userB?.blockedCompanyIds || []).includes(companyA.id)) return true;
+  if (companyB && (userA?.blockedCompanyIds || []).includes(companyB.id)) return true;
+  return false;
+};
 const person = (db, id) => (db.users || []).find(item => item.id === id && !item.deletedAt && !item.lockedAt);
 
 function notify(db, userId, title, message, href) {
@@ -88,7 +97,8 @@ module.exports = {
 
     if (req.method === 'GET' && path === '/api/sprint6/jobs') {
       if (!isStudent) return respond(res, 403, { error: 'Danh sách quan tâm này dành cho sinh viên.' });
-      const jobs = (db.jobs || []).filter(job => liveJob(db, job.id)).slice(0, 60).map(job => {
+      const blockedCompanies = new Set(user.blockedCompanyIds || []);
+      const jobs = (db.jobs || []).filter(job => !blockedCompanies.has(job.companyId) && liveJob(db, job.id)).slice(0, 60).map(job => {
         const company = (db.companies || []).find(item => item.id === job.companyId);
         const state = db.sprint6Interests.find(item => item.studentId === user.id && item.jobId === job.id && ['pending', 'accepted'].includes(item.status));
         return { id: job.id, title: job.title, company: company?.name || 'Doanh nghiệp', location: job.location || '', alreadyInterested: Boolean(state) };

@@ -7,10 +7,10 @@
 
   function userIdentity(user) { return user ? `${user.id || user.email}:${user.role || ''}` : ''; }
   function allowedForRole(role, path) {
-    const common = path === '/' || path === '/index.html' || path === '/jobs.html' || path.startsWith('/jobs/') || ['/matches.html', '/ai-tools.html', '/notifications.html'].includes(path);
-    if (role === 'student') return common || ['/apply.html', '/cv.html', '/applications.html', '/my-jobs.html', '/network.html', '/sprint7/interviews.html', '/sprint8/coach.html', '/sprint9/privacy.html', '/sprint10/recommendations.html'].includes(path);
-    if (role === 'employer') return common || ['/employer.html', '/employer-profile.html', '/ats.html', '/network.html', '/sprint7/interviews.html', '/sprint9/privacy.html', '/sprint10/recommendations.html'].includes(path);
-    if (role === 'admin') return path === '/' || path === '/index.html' || ['/moderation.html', '/sprint9/admin.html', '/sprint9/privacy.html', '/sprint10/quality.html'].includes(path);
+    const common = path === '/' || path === '/index.html' || path === '/jobs.html' || path === '/job.html' || path.startsWith('/jobs/') || ['/matches.html', '/ai-tools.html', '/notifications.html'].includes(path);
+    if (role === 'student') return common || ['/apply.html', '/cv.html', '/applications.html', '/my-jobs.html', '/network.html', '/interviews.html', '/sprint7/interviews.html', '/coach.html', '/sprint8/coach.html', '/privacy.html', '/sprint9/privacy.html', '/recommendations.html', '/sprint10/recommendations.html'].includes(path);
+    if (role === 'employer') return common || ['/employer.html', '/employer-profile.html', '/ats.html', '/network.html', '/interviews.html', '/sprint7/interviews.html', '/privacy.html', '/sprint9/privacy.html', '/recommendations.html', '/sprint10/recommendations.html'].includes(path);
+    if (role === 'admin') return path === '/' || path === '/index.html' || ['/moderation.html', '/admin.html', '/sprint9/admin.html', '/privacy.html', '/sprint9/privacy.html', '/quality.html', '/sprint10/quality.html'].includes(path);
     return common;
   }
   function roleHome(role) { return ({ student: '/jobs.html', employer: '/employer.html', admin: '/moderation.html' })[role] || '/'; }
@@ -23,43 +23,59 @@
       ['/employer.html', 'Nhà tuyển dụng']
     ],
     student: [
-      { label: 'Việc làm', items: [['/jobs.html', 'Tìm việc'], ['/matches.html', 'Gợi ý phù hợp'], ['/sprint10/recommendations.html', 'Gợi ý AI cá nhân hóa'], ['/applications.html', 'Hồ sơ đã ứng tuyển'], ['/sprint7/interviews.html', 'Phỏng vấn & offer']] },
-      { label: 'Hồ sơ & AI', items: [['/cv.html', 'CV & hồ sơ năng lực'], ['/sprint8/coach.html', 'AI Coach'], ['/ai-tools.html', 'Công cụ AI'], ['/sprint9/privacy.html', 'Quyền riêng tư & dữ liệu']] },
+      { label: 'Việc làm', items: [['/jobs.html', 'Tìm việc'], ['/my-jobs.html', 'Việc đã lưu & lịch sử'], ['/matches.html', 'Gợi ý phù hợp'], ['/recommendations.html', 'Gợi ý AI cá nhân hóa'], ['/applications.html', 'Hồ sơ đã ứng tuyển'], ['/interviews.html', 'Phỏng vấn & offer']] },
+      { label: 'Hồ sơ & AI', items: [['/cv.html', 'CV & hồ sơ năng lực'], ['/coach.html', 'AI Coach'], ['/ai-tools.html', 'Công cụ AI'], ['/privacy.html', 'Quyền riêng tư & dữ liệu']] },
       ['/network.html', 'Kết nối'],
       ['/notifications.html', 'Thông báo']
     ],
     employer: [
-      { label: 'Tuyển dụng', items: [['/employer.html', 'Đăng tuyển & quản lý tin'], ['/matches.html', 'Ứng viên phù hợp'], ['/sprint10/recommendations.html', 'Gợi ý AI cá nhân hóa'], ['/ats.html', 'Quản lý ứng viên'], ['/sprint7/interviews.html', 'Phỏng vấn & offer']] },
-      { label: 'Doanh nghiệp', items: [['/employer-profile.html', 'Hồ sơ doanh nghiệp'], ['/network.html', 'Tìm ứng viên & kết nối'], ['/ai-tools.html', 'Công cụ AI'], ['/sprint9/privacy.html', 'Quyền riêng tư & dữ liệu']] },
+      { label: 'Tuyển dụng', items: [['/employer.html', 'Đăng tuyển & quản lý tin'], ['/matches.html', 'Ứng viên phù hợp'], ['/recommendations.html', 'Gợi ý AI cá nhân hóa'], ['/ats.html', 'Quản lý ứng viên'], ['/interviews.html', 'Phỏng vấn & offer']] },
+      { label: 'Doanh nghiệp', items: [['/employer-profile.html', 'Hồ sơ doanh nghiệp'], ['/network.html', 'Tìm ứng viên & kết nối'], ['/ai-tools.html', 'Công cụ AI'], ['/privacy.html', 'Quyền riêng tư & dữ liệu']] },
       ['/notifications.html', 'Thông báo']
     ],
     admin: [
       ['/moderation.html', 'Quản trị & kiểm duyệt'],
-      ['/sprint9/admin.html', 'An toàn & tuân thủ'],
-      ['/sprint10/quality.html', 'Theo dõi gợi ý AI'],
-      ['/sprint9/privacy.html', 'Quyền riêng tư']
+      ['/admin.html', 'An toàn & tuân thủ'],
+      ['/quality.html', 'Theo dõi gợi ý AI'],
+      ['/privacy.html', 'Quyền riêng tư']
     ]
   };
 
   function activeHref(user) {
-    if (pathname === '/jobs.html' || pathname.startsWith('/jobs/') || pathname === '/apply.html') return '/jobs.html';
+    if (pathname === '/jobs.html' || pathname === '/job.html' || pathname.startsWith('/jobs/') || pathname === '/apply.html') return '/jobs.html';
     if (pathname === '/matches.html') return '/matches.html';
     if (pathname === '/ai-tools.html') return '/ai-tools.html';
     if (pathname === '/cv.html') return '/cv.html';
     if (pathname === '/applications.html') return '/applications.html';
-    if (pathname === '/sprint7/interviews.html') return '/sprint7/interviews.html';
-    if (pathname === '/sprint8/coach.html') return '/sprint8/coach.html';
+    if (pathname === '/interviews.html' || pathname === '/sprint7/interviews.html') return '/interviews.html';
+    if (pathname === '/coach.html' || pathname === '/sprint8/coach.html') return '/coach.html';
     if (pathname === '/notifications.html') return '/notifications.html';
     if (pathname === '/network.html') return '/network.html';
     if (pathname === '/employer-profile.html') return user?.role === 'employer' ? '/employer-profile.html' : '';
-    if (pathname === '/employer.html' || pathname === '/my-jobs.html') return user?.role === 'employer' ? '/employer.html' : '';
+    if (pathname === '/my-jobs.html') return user?.role === 'student' ? '/my-jobs.html' : '';
+    if (pathname === '/employer.html') return user?.role === 'employer' ? '/employer.html' : '';
     if (pathname === '/ats.html') return '/ats.html';
     if (pathname === '/moderation.html') return '/moderation.html';
-    if (pathname === '/sprint9/admin.html') return '/sprint9/admin.html';
-    if (pathname === '/sprint9/privacy.html') return '/sprint9/privacy.html';
-    if (pathname === '/sprint10/recommendations.html') return '/sprint10/recommendations.html';
-    if (pathname === '/sprint10/quality.html') return '/sprint10/quality.html';
+    if (pathname === '/admin.html' || pathname === '/sprint9/admin.html') return '/admin.html';
+    if (pathname === '/privacy.html' || pathname === '/sprint9/privacy.html') return '/privacy.html';
+    if (pathname === '/recommendations.html' || pathname === '/sprint10/recommendations.html') return '/recommendations.html';
+    if (pathname === '/quality.html' || pathname === '/sprint10/quality.html') return '/quality.html';
     return '';
+  }
+
+  function refreshUnreadBadge(user) {
+    if (!user) return;
+    fetch('/api/sprint4/notifications', { credentials: 'same-origin', cache: 'no-store' })
+      .then(response => response.ok ? response.json() : null)
+      .then(data => {
+        const link = document.querySelector('#s4-notifications-link');
+        if (!link) return;
+        const count = Number(data?.unread) || 0;
+        link.innerHTML = count > 0
+          ? `Thông báo <span class="nav-unread-badge" aria-label="${count} thông báo chưa đọc">${Math.min(count, 99)}</span>`
+          : 'Thông báo';
+      })
+      .catch(() => {});
   }
 
   function renderNavigation(user) {
@@ -74,6 +90,7 @@
       const active = item.items.some(([href]) => href === selected);
       return `<div class="nav-group${active ? ' has-active' : ''}"><button class="nav-menu-toggle" type="button" aria-expanded="false" aria-controls="site-menu-${index}"><span>${escapeHtml(item.label)}</span><svg aria-hidden="true" viewBox="0 0 12 12"><path d="m2.5 4.5 3.5 3 3.5-3"/></svg></button><div class="nav-dropdown" id="site-menu-${index}" aria-hidden="true" inert>${item.items.map(linkMarkup).join('')}</div></div>`;
     }).join('');
+    refreshUnreadBadge(user);
 
     if (onHome) return; // Sprint 1 owns the homepage account controls.
     const actions = document.querySelector('#nav-actions');
@@ -98,6 +115,55 @@
     <nav class="desktop-nav site-nav" id="primary-nav" aria-label="Điều hướng chính"></nav>
     <div class="nav-actions site-actions" id="nav-actions"></div>
     <button class="mobile-menu" id="mobile-menu" aria-label="Mở menu" aria-expanded="false" aria-controls="primary-nav">☰</button>`;
+
+  window.ketnoiDialog = function ketnoiDialog({ title = 'Xác nhận thao tác', description = '', fields = [], submitLabel = 'Xác nhận', cancelLabel = 'Hủy', danger = false } = {}) {
+    return new Promise(resolve => {
+      const dialog = document.createElement('dialog');
+      dialog.className = 'kn-dialog';
+      const fieldsMarkup = fields.map(field => {
+        const type = field.type || 'text';
+        const req = field.required ? 'required' : '';
+        const minLen = field.minLength ? `minlength="${Number(field.minLength)}"` : '';
+        const maxLen = field.maxLength ? `maxlength="${Number(field.maxLength)}"` : '';
+        const min = field.min !== undefined ? `min="${escapeHtml(field.min)}"` : '';
+        const max = field.max !== undefined ? `max="${escapeHtml(field.max)}"` : '';
+        const step = field.step !== undefined ? `step="${escapeHtml(field.step)}"` : '';
+        const val = field.value !== undefined ? escapeHtml(field.value) : '';
+        const ph = field.placeholder ? `placeholder="${escapeHtml(field.placeholder)}"` : '';
+        let control = '';
+        if (type === 'textarea') {
+          control = `<textarea name="${escapeHtml(field.name)}" rows="${Number(field.rows) || 3}" ${req} ${minLen} ${maxLen} ${ph}>${val}</textarea>`;
+        } else if (type === 'select') {
+          control = `<select name="${escapeHtml(field.name)}" ${req}>${(field.options || []).map(opt => `<option value="${escapeHtml(opt.value)}" ${opt.value === field.value ? 'selected' : ''}>${escapeHtml(opt.label)}</option>`).join('')}</select>`;
+        } else {
+          control = `<input type="${escapeHtml(type)}" name="${escapeHtml(field.name)}" value="${val}" ${req} ${minLen} ${maxLen} ${min} ${max} ${step} ${ph}>`;
+        }
+        return `<label class="kn-dialog-field"><span>${escapeHtml(field.label)}</span>${control}</label>`;
+      }).join('');
+      dialog.innerHTML = `<form class="kn-dialog-form" method="dialog"><h3>${escapeHtml(title)}</h3>${description ? `<p class="kn-dialog-desc">${escapeHtml(description)}</p>` : ''}${fieldsMarkup}<div class="kn-dialog-actions"><button type="button" class="kn-dialog-cancel">${escapeHtml(cancelLabel)}</button><button type="submit" class="kn-dialog-submit${danger ? ' is-danger' : ''}">${escapeHtml(submitLabel)}</button></div></form>`;
+      document.body.appendChild(dialog);
+      let settled = false;
+      const finish = value => {
+        if (settled) return;
+        settled = true;
+        if (dialog.open) dialog.close();
+        dialog.remove();
+        resolve(value);
+      };
+      dialog.querySelector('.kn-dialog-cancel').addEventListener('click', () => finish(null));
+      dialog.addEventListener('cancel', event => { event.preventDefault(); finish(null); });
+      dialog.addEventListener('click', event => { if (event.target === dialog) finish(null); });
+      dialog.querySelector('form').addEventListener('submit', event => {
+        event.preventDefault();
+        const data = Object.fromEntries(new FormData(event.currentTarget));
+        finish(fields.length ? data : true);
+      });
+      if (typeof dialog.showModal === 'function') dialog.showModal();
+      else dialog.setAttribute('open', '');
+      const firstInput = dialog.querySelector('input,select,textarea,.kn-dialog-submit');
+      firstInput?.focus();
+    });
+  };
 
   window.ketnoiUpdateSiteNav = renderNavigation;
   window.addEventListener('ketnoi:auth-changed', event => renderNavigation(event.detail?.user || null));

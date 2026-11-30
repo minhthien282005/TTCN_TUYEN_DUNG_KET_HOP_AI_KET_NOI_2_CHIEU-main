@@ -62,8 +62,9 @@ test('application, ATS stages, screening, optimistic locking, CV privacy and not
   const key = crypto.randomUUID();
   const submitted = await call('/api/sprint4/student/applications', { method: 'POST', cookie: studentCookie, headers: { 'Idempotency-Key': key }, body });
   assert.equal(submitted.status, 201); assert.equal(submitted.data.application.status, 'submitted'); assert.equal(submitted.data.application.score, 100);
-  assert.equal((await call('/api/jobs')).data.jobs.some(item => item.id === jobId), false);
-  assert.equal((await call(`/api/sprint4/jobs/${jobId}/apply-data`, { cookie: secondStudentCookie })).status, 404);
+  // Job remains open for other applicants until hired count reaches headcount
+  assert.equal((await call('/api/jobs')).data.jobs.some(item => item.id === jobId), true);
+  assert.equal((await call(`/api/sprint4/jobs/${jobId}/apply-data`, { cookie: secondStudentCookie })).status, 200);
   const replay = await call('/api/sprint4/student/applications', { method: 'POST', cookie: studentCookie, headers: { 'Idempotency-Key': key }, body });
   assert.equal(replay.status, 200); assert.equal(replay.data.idempotentReplay, true); assert.equal(replay.data.application.id, submitted.data.application.id);
   assert.equal((await call('/api/sprint4/student/applications', { method: 'POST', cookie: studentCookie, headers: { 'Idempotency-Key': key }, body: { ...body, coverLetter: 'Changed request under the same key.' } })).status, 409);

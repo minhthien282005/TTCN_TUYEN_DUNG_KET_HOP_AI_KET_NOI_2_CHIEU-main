@@ -23,8 +23,9 @@
   async function load() { const { applications } = await api('/api/sprint4/student/applications'); render(applications); }
   $('#applications-list').addEventListener('click', async event => {
     const button = event.target.closest('[data-withdraw]'); if (!button) return;
-    const reason = prompt('Lý do bạn muốn rút hồ sơ (ít nhất 5 ký tự):'); if (!reason) return;
-    try { await api(`/api/sprint4/student/applications/${encodeURIComponent(button.dataset.withdraw)}/withdraw`, { method: 'POST', body: JSON.stringify({ reason }) }); notice('Đã rút hồ sơ và thông báo cho nhà tuyển dụng.'); await load(); }
+    const form = window.ketnoiDialog ? await window.ketnoiDialog({ title: 'Rút hồ sơ ứng tuyển', description: 'Nhà tuyển dụng sẽ nhận được thông báo khi bạn rút hồ sơ.', submitLabel: 'Rút hồ sơ', danger: true, fields: [{ name: 'reason', label: 'Lý do rút hồ sơ (ít nhất 5 ký tự) *', type: 'textarea', required: true, minLength: 5, maxLength: 500, placeholder: 'Ví dụ: Đã nhận cơ hội thực tập phù hợp khác…' }] }) : { reason: prompt('Lý do bạn muốn rút hồ sơ (ít nhất 5 ký tự):') };
+    if (!form?.reason) return;
+    try { await api(`/api/sprint4/student/applications/${encodeURIComponent(button.dataset.withdraw)}/withdraw`, { method: 'POST', body: JSON.stringify({ reason: form.reason }) }); notice('Đã rút hồ sơ và thông báo cho nhà tuyển dụng.'); await load(); }
     catch (error) { notice(error.message, true); }
   });
   load().catch(error => error.status === 401 ? requireLogin() : notice(error.message, true));

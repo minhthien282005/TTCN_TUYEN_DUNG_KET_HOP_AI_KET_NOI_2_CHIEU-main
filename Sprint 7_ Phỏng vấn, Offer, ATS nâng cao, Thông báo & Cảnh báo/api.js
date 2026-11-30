@@ -36,9 +36,9 @@ module.exports = {
         const start = Date.parse(interview.startsAt); const application = db.applications.find(item => item.id === interview.applicationId);
         if (interview.status === 'confirmed' && !interview.reminderSentAt && start > now && start <= now + 24 * 60 * 60_000) {
           const jobTitle = db.jobs.find(item => item.id === application?.jobId)?.title || 'cuộc phỏng vấn';
-          notify(db, application?.studentId, 'interview.reminder', 'Nhắc lịch phỏng vấn', `Lịch ${jobTitle} sẽ diễn ra trong 24 giờ tới.`, '/sprint7/interviews.html');
+          notify(db, application?.studentId, 'interview.reminder', 'Nhắc lịch phỏng vấn', `Lịch ${jobTitle} sẽ diễn ra trong 24 giờ tới.`, '/interviews.html');
           const ownerId = db.companies.find(item => item.id === application?.companyId)?.ownerId;
-          if (ownerId) notify(db, ownerId, 'interview.reminder', 'Nhắc lịch phỏng vấn', `Lịch ${jobTitle} sẽ diễn ra trong 24 giờ tới.`, '/sprint7/interviews.html');
+          if (ownerId) notify(db, ownerId, 'interview.reminder', 'Nhắc lịch phỏng vấn', `Lịch ${jobTitle} sẽ diễn ra trong 24 giờ tới.`, '/interviews.html');
           interview.reminderSentAt = new Date().toISOString(); changed = true;
         }
       }
@@ -69,7 +69,7 @@ module.exports = {
       if (!mode || (meetingUrl && (!parsed || !['http:', 'https:'].includes(parsed.protocol))) || (mode === 'online' && !meetingUrl && !text(body.location, 200))) return reply(res, 400, { error: 'Kiểm tra hình thức và địa điểm/liên kết cuộc hẹn.' });
       const item = { id: crypto.randomUUID(), applicationId: app.id, organizerId: user.id, startsAt: new Date(startsAt).toISOString(), durationMinutes, mode, location: text(body.location, 200), meetingUrl, notes: text(body.notes, 1000), status: 'proposed', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
       db.sprint7Interviews.push(item); timeline(db, app, user.id, 'interview.proposed', { interviewId: item.id, startsAt: item.startsAt });
-      notify(db, app.studentId, 'interview.proposed', 'Lời mời phỏng vấn mới', `Nhà tuyển dụng đề xuất phỏng vấn vào ${new Date(item.startsAt).toLocaleString('vi-VN')}.`, '/sprint7/interviews.html');
+      notify(db, app.studentId, 'interview.proposed', 'Lời mời phỏng vấn mới', `Nhà tuyển dụng đề xuất phỏng vấn vào ${new Date(item.startsAt).toLocaleString('vi-VN')}.`, '/interviews.html');
       audit?.(user.id, 'sprint7.interview.propose', item.id); save(); return reply(res, 201, { interview: item });
     }
 
@@ -80,13 +80,16 @@ module.exports = {
       const action = interviewAction[2];
       if ((action === 'confirm' || action === 'decline') && !student) return reply(res, 403, { error: 'Ứng viên mới có thể phản hồi lời mời.' });
       if ((action === 'cancel' || action === 'complete') && !employer) return reply(res, 403, { error: 'Nhà tuyển dụng mới có thể cập nhật lịch này.' });
-      if (interview.status !== 'proposed' && !(action === 'cancel' && interview.status === 'confirmed')) return reply(res, 409, { error: 'Lịch đã được xử lý hoặc không thể cập nhật.' });
-      const actionBody = action === 'decline' || action === 'cancel' ? await read() : {};
+      const validTransition = ((action === 'confirm' || action === 'decline') && interview.status === 'proposed')
+        || (action === 'cancel' && ['proposed', 'confirmed'].includes(interview.status))
+        || (action === 'complete' && interview.status === 'confirmed');
+      if (!validTransition) return reply(res, 409, { error: 'Lịch đã được xử lý hoặc không thể cập nhật ở trạng thái hiện tại.' });
+      const actionBody = ['decline', 'cancel', 'complete'].includes(action) ? await read() : {};
       if (!actionBody) return;
       interview.status = ({ confirm: 'confirmed', decline: 'declined', cancel: 'cancelled', complete: 'completed' })[action]; interview.responseNote = text(actionBody.note, 500); interview.updatedAt = new Date().toISOString();
       timeline(db, app, user.id, `interview.${interview.status}`, { interviewId: interview.id, note: interview.responseNote });
       const receiver = student ? company?.ownerId : app.studentId;
-      notify(db, receiver, `interview.${interview.status}`, 'Lịch phỏng vấn được cập nhật', `Lịch phỏng vấn ${interview.status === 'confirmed' ? 'đã được xác nhận' : interview.status === 'declined' ? 'đã bị từ chối' : interview.status === 'cancelled' ? 'đã bị hủy' : 'đã hoàn tất'}.`, '/sprint7/interviews.html');
+      notify(db, receiver, `interview.${interview.status}`, 'Lịch phỏng vấn được cập nhật', `Lịch phỏng vấn ${interview.status === 'confirmed' ? 'đã được xác nhận' : interview.status === 'declined' ? 'đã bị từ chối' : interview.status === 'cancelled' ? 'đã bị hủy' : 'đã hoàn tất'}.`, '/interviews.html');
       audit?.(user.id, `sprint7.interview.${action}`, interview.id); save(); return reply(res, 200, { interview });
     }
 
@@ -102,9 +105,12 @@ module.exports = {
       const expiresAt = body.expiresAt ? Date.parse(body.expiresAt) : Date.now() + 7 * 86400_000;
       if (!Number.isFinite(expiresAt) || expiresAt <= Date.now() || expiresAt > Date.now() + 90 * 86400_000) return reply(res, 400, { error: 'Hạn phản hồi phải trong vòng 90 ngày.' });
       const offer = { id: crypto.randomUUID(), applicationId: app.id, senderId: user.id, salaryMin, salaryMax, currency: text(body.currency || 'VND', 3).toUpperCase(), employmentType: text(body.employmentType, 40), startDate: body.startDate && Date.parse(body.startDate) ? new Date(body.startDate).toISOString() : null, terms: text(body.terms, 3000), expiresAt: new Date(expiresAt).toISOString(), status: 'pending', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+      const previousStage = app.status;
       db.sprint7Offers.push(offer); app.status = 'offered'; app.version = Number(app.version || 0) + 1; app.updatedAt = offer.createdAt;
+      db.applicationStageLogs ||= [];
+      db.applicationStageLogs.push({ id: crypto.randomUUID(), applicationId: app.id, actorId: user.id, from: previousStage, to: 'offered', action: 'offer_sent', note: '', at: offer.createdAt });
       timeline(db, app, user.id, 'offer.sent', { offerId: offer.id, salaryMin, salaryMax, currency: offer.currency });
-      notify(db, app.studentId, 'offer.received', 'Bạn nhận được thư mời làm việc', 'Nhà tuyển dụng đã gửi offer. Vui lòng xem và phản hồi trước hạn.', '/sprint7/interviews.html'); audit?.(user.id, 'sprint7.offer.send', offer.id); save(); return reply(res, 201, { offer });
+      notify(db, app.studentId, 'offer.received', 'Bạn nhận được thư mời làm việc', 'Nhà tuyển dụng đã gửi offer. Vui lòng xem và phản hồi trước hạn.', '/interviews.html'); audit?.(user.id, 'sprint7.offer.send', offer.id); save(); return reply(res, 201, { offer });
     }
 
     const offerAction = path.match(/^\/api\/sprint7\/offers\/([\w-]+)\/(accept|decline)$/);
@@ -115,10 +121,15 @@ module.exports = {
       if (offer.status !== 'pending' || Date.parse(offer.expiresAt) <= Date.now()) return reply(res, 409, { error: 'Offer đã hết hạn hoặc đã được phản hồi.' });
       const body = await read(); if (!body) return;
       offer.status = offerAction[2] === 'accept' ? 'accepted' : 'declined'; offer.responseNote = text(body.note, 500); offer.respondedAt = new Date().toISOString(); offer.updatedAt = offer.respondedAt;
-      if (offer.status === 'accepted') { app.status = 'hired'; app.version = Number(app.version || 0) + 1; app.updatedAt = offer.respondedAt; }
+      if (offer.status === 'accepted') {
+        const previousStage = app.status;
+        app.status = 'hired'; app.version = Number(app.version || 0) + 1; app.updatedAt = offer.respondedAt;
+        db.applicationStageLogs ||= [];
+        db.applicationStageLogs.push({ id: crypto.randomUUID(), applicationId: app.id, actorId: user.id, from: previousStage, to: 'hired', action: 'offer_accepted', note: offer.responseNote, at: offer.respondedAt });
+      }
       timeline(db, app, user.id, `offer.${offer.status}`, { offerId: offer.id, note: offer.responseNote });
       const employerId = db.companies.find(item => item.id === app.companyId)?.ownerId;
-      notify(db, employerId, `offer.${offer.status}`, 'Ứng viên đã phản hồi offer', `Ứng viên đã ${offer.status === 'accepted' ? 'chấp nhận' : 'từ chối'} offer của bạn.`, '/sprint7/interviews.html'); audit?.(user.id, `sprint7.offer.${offer.status}`, offer.id); save(); return reply(res, 200, { offer, application: app });
+      notify(db, employerId, `offer.${offer.status}`, 'Ứng viên đã phản hồi offer', `Ứng viên đã ${offer.status === 'accepted' ? 'chấp nhận' : 'từ chối'} offer của bạn.`, '/interviews.html'); audit?.(user.id, `sprint7.offer.${offer.status}`, offer.id); save(); return reply(res, 200, { offer, application: app });
     }
     return reply(res, 404, { error: 'Không tìm thấy endpoint Sprint 7.' });
   },

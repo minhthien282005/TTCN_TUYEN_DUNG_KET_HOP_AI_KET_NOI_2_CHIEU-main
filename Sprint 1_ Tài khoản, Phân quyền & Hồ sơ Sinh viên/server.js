@@ -50,9 +50,10 @@ for (const account of db.users) {
   if (account.resetToken && !account.resetTokenHash) { account.resetTokenHash = crypto.createHmac('sha256', TOKEN_PEPPER).update(account.resetToken).digest('hex'); delete account.resetToken; dataUpgraded = true; }
   if (account.profile) for (const key of ['education', 'desiredRoles', 'jobTypes', 'experiences', 'projects', 'languages', 'skills', 'certifications', 'activities', 'externalLinks']) account.profile[key] ||= [];
 }
-db.securityState ||= { loginAttempts: {}, requestWindows: {} };
+db.securityState ||= { loginAttempts: {} };
 db.securityState.loginAttempts ||= {};
-db.securityState.requestWindows ||= {};
+if (db.securityState.requestWindows) { delete db.securityState.requestWindows; dataUpgraded = true; }
+const requestWindows = new Map();
 const categories = {
   industries: ['Công nghệ thông tin', 'Tài chính - Ngân hàng', 'Marketing', 'Thiết kế', 'Kinh doanh', 'Giáo dục', 'Kỹ thuật'],
   schools: ['Đại học Bách khoa Hà Nội', 'Đại học Công nghệ - ĐHQGHN', 'Đại học Kinh tế Quốc dân', 'Đại học Bách khoa TP.HCM', 'Đại học FPT', 'Khác'],
@@ -69,10 +70,22 @@ function normalizeSkill(value) {
   return found?.name || cleanText(value, 80);
 }
 
+let saveCounter = 0;
 function save() {
-  const temporary = `${DB_FILE}.${process.pid}.tmp`;
-  fs.writeFileSync(temporary, JSON.stringify(db, null, 2), { mode: 0o600 });
-  fs.renameSync(temporary, DB_FILE);
+  const temporary = `${DB_FILE}.${process.pid}.${++saveCounter}.tmp`;
+  const payload = JSON.stringify(db, null, 2);
+  fs.writeFileSync(temporary, payload, { mode: 0o600 });
+  try {
+    fs.renameSync(temporary, DB_FILE);
+  } catch (error) {
+    if (['EPERM', 'EBUSY', 'EACCES'].includes(error.code)) {
+      fs.writeFileSync(DB_FILE, payload, { mode: 0o600 });
+      try { fs.unlinkSync(temporary); } catch {}
+    } else {
+      try { fs.unlinkSync(temporary); } catch {}
+      throw error;
+    }
+  }
 }
 if (dataUpgraded) save();
 async function sendMail(to, subject, html) {
@@ -134,14 +147,32 @@ function emailValid(value) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value); }
 function sessionCookie(token) { return `sid=${encodeURIComponent(token)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=604800${process.env.NODE_ENV === 'production' ? '; Secure' : ''}`; }
 function clearCookie() { return `sid=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${process.env.NODE_ENV === 'production' ? '; Secure' : ''}`; }
 
+function sameOriginAllowed(req) {
+  const fetchSite = String(req.headers['sec-fetch-site'] || '').toLowerCase();
+  if (fetchSite && !['same-origin', 'none'].includes(fetchSite)) return false;
+  const origin = req.headers.origin;
+  if (!origin) return true;
+  try {
+    const parsedOrigin = new URL(origin);
+    const expectedHost = req.headers.host || new URL(APP_BASE_URL).host;
+    const appOrigin = new URL(APP_BASE_URL);
+    return parsedOrigin.host === expectedHost || parsedOrigin.origin === appOrigin.origin;
+  } catch {
+    return false;
+  }
+}
+
 async function api(req, res, url) {
   if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
+    if (!sameOriginAllowed(req)) return json(res, 403, { error: 'Yêu cầu bị từ chối để bảo vệ phiên đăng nhập (CSRF).' });
+    const now = Date.now();
     const key = `${req.socket.remoteAddress}:${req.method}:${url.pathname}`;
-    const bucket = db.securityState.requestWindows[key] || { count: 0, resetAt: Date.now() + 60_000 };
-    if (bucket.resetAt <= Date.now()) { bucket.count = 0; bucket.resetAt = Date.now() + 60_000; }
-    bucket.count += 1; db.securityState.requestWindows[key] = bucket;
-    for (const [storedKey, stored] of Object.entries(db.securityState.requestWindows)) if (stored.resetAt <= Date.now()) delete db.securityState.requestWindows[storedKey];
-    save();
+    const bucket = requestWindows.get(key) || { count: 0, resetAt: now + 60_000 };
+    if (bucket.resetAt <= now) { bucket.count = 0; bucket.resetAt = now + 60_000; }
+    bucket.count += 1; requestWindows.set(key, bucket);
+    if (requestWindows.size > 2000) {
+      for (const [storedKey, stored] of requestWindows) if (stored.resetAt <= now) requestWindows.delete(storedKey);
+    }
     if (bucket.count > 120) return json(res, 429, { error: 'Bạn thao tác quá nhanh. Vui lòng thử lại sau.' });
   }
   const user = authUser(req);
@@ -394,7 +425,7 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=300' }); res.end(req.method === 'HEAD' ? undefined : sitemap); return;
     }
     if (url.pathname === '/robots.txt') {
-      const robots = `User-agent: *\nAllow: /\nDisallow: /employer.html\nDisallow: /moderation.html\nDisallow: /my-jobs.html\nDisallow: /cv.html\nDisallow: /applications.html\nDisallow: /apply.html\nDisallow: /ats.html\nDisallow: /notifications.html\nDisallow: /matches.html\nDisallow: /ai-tools.html\nDisallow: /api/\nSitemap: ${APP_BASE_URL}/sitemap.xml\n`;
+      const robots = `User-agent: *\nAllow: /\nDisallow: /employer.html\nDisallow: /employer-profile.html\nDisallow: /moderation.html\nDisallow: /my-jobs.html\nDisallow: /cv.html\nDisallow: /applications.html\nDisallow: /apply.html\nDisallow: /ats.html\nDisallow: /notifications.html\nDisallow: /matches.html\nDisallow: /ai-tools.html\nDisallow: /network.html\nDisallow: /interviews.html\nDisallow: /coach.html\nDisallow: /admin.html\nDisallow: /privacy.html\nDisallow: /recommendations.html\nDisallow: /quality.html\nDisallow: /sprint7/\nDisallow: /sprint8/\nDisallow: /sprint9/\nDisallow: /sprint10/\nDisallow: /api/\nSitemap: ${APP_BASE_URL}/sitemap.xml\n`;
       res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=300' }); res.end(req.method === 'HEAD' ? undefined : robots); return;
     }
     const isSprintAsset = url.pathname === '/sprint1/app.js';
@@ -406,16 +437,17 @@ const server = http.createServer(async (req, res) => {
     const isSprint5Asset = url.pathname.startsWith('/sprint5/') || sprint5Pages.includes(url.pathname);
     const isSprint6Asset = url.pathname.startsWith('/sprint6/') || url.pathname === '/network.html';
     const sprint6Root = path.resolve(__dirname, '..', 'Sprint 6_ Lời mời, Mutual Match, Chat Realtime & Sourcing');
-    const isSprint7Asset = url.pathname.startsWith('/sprint7/');
+    const isSprint7Asset = url.pathname.startsWith('/sprint7/') || url.pathname === '/interviews.html';
     const sprint7Root = path.resolve(__dirname, '..', 'Sprint 7_ Phỏng vấn, Offer, ATS nâng cao, Thông báo & Cảnh báo');
-    const isSprint8Asset = url.pathname.startsWith('/sprint8/');
+    const isSprint8Asset = url.pathname.startsWith('/sprint8/') || url.pathname === '/coach.html';
     const sprint8Root = path.resolve(__dirname, '..', 'Sprint 8_ AI hỗ trợ Sinh viên');
-    const isSprint9Asset = url.pathname.startsWith('/sprint9/');
+    const isSprint9Asset = url.pathname.startsWith('/sprint9/') || ['/admin.html', '/privacy.html'].includes(url.pathname);
     const sprint9Root = path.resolve(__dirname, '..', 'Sprint 9_ Quản trị, Kiểm duyệt tự động, An toàn & Tuân thủ dữ liệu');
-    const isSprint10Asset = url.pathname.startsWith('/sprint10/');
+    const isSprint10Asset = url.pathname.startsWith('/sprint10/') || ['/recommendations.html', '/quality.html'].includes(url.pathname);
     const sprint10Root = path.resolve(__dirname, '..', 'Sprint 10_ AI nâng cao & Học máy tối ưu');
     const assetRoot = isSprintAsset ? __dirname : isSprint2Asset ? path.resolve(__dirname, '..', 'Sprint 2_ Doanh nghiệp, Tin tuyển dụng, Tìm kiếm & Kiểm duyệt') : isSprint3Asset ? path.resolve(__dirname, '..', 'Sprint 3_ Pipeline CV, Chuẩn hóa kỹ năng & Vector Embedding') : isSprint4Asset ? path.resolve(__dirname, '..', 'Sprint 4_ Ứng tuyển, ATS cốt lõi & Thông báo') : isSprint5Asset ? path.resolve(__dirname, '..', 'Sprint 5_ Matching hai chiều, Giải thích & Hoàn thiện') : isSprint6Asset ? sprint6Root : isSprint7Asset ? sprint7Root : isSprint8Asset ? sprint8Root : isSprint9Asset ? sprint9Root : isSprint10Asset ? sprint10Root : PUBLIC;
-    const requested = isSprintAsset ? 'app.js' : isSprint2Asset ? (url.pathname.startsWith('/sprint2/') ? decodeURIComponent(url.pathname.slice('/sprint2/'.length)) : decodeURIComponent(url.pathname.slice(1))) : isSprint3Asset ? (url.pathname.startsWith('/sprint3/') ? decodeURIComponent(url.pathname.slice('/sprint3/'.length)) : decodeURIComponent(url.pathname.slice(1))) : isSprint4Asset ? (url.pathname.startsWith('/sprint4/') ? decodeURIComponent(url.pathname.slice('/sprint4/'.length)) : decodeURIComponent(url.pathname.slice(1))) : isSprint5Asset ? (url.pathname.startsWith('/sprint5/') ? decodeURIComponent(url.pathname.slice('/sprint5/'.length)) : decodeURIComponent(url.pathname.slice(1))) : isSprint6Asset ? (url.pathname.startsWith('/sprint6/') ? decodeURIComponent(url.pathname.slice('/sprint6/'.length)) : decodeURIComponent(url.pathname.slice(1))) : isSprint7Asset ? decodeURIComponent(url.pathname.slice('/sprint7/'.length)) : isSprint8Asset ? decodeURIComponent(url.pathname.slice('/sprint8/'.length)) : isSprint9Asset ? decodeURIComponent(url.pathname.slice('/sprint9/'.length)) : isSprint10Asset ? decodeURIComponent(url.pathname.slice('/sprint10/'.length)) : url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname.slice(1));
+    const stripPrefix = prefix => url.pathname.startsWith(prefix) ? decodeURIComponent(url.pathname.slice(prefix.length)) : decodeURIComponent(url.pathname.slice(1));
+    const requested = isSprintAsset ? 'app.js' : isSprint2Asset ? stripPrefix('/sprint2/') : isSprint3Asset ? stripPrefix('/sprint3/') : isSprint4Asset ? stripPrefix('/sprint4/') : isSprint5Asset ? stripPrefix('/sprint5/') : isSprint6Asset ? stripPrefix('/sprint6/') : isSprint7Asset ? stripPrefix('/sprint7/') : isSprint8Asset ? stripPrefix('/sprint8/') : isSprint9Asset ? stripPrefix('/sprint9/') : isSprint10Asset ? stripPrefix('/sprint10/') : url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname.slice(1));
     const target = path.resolve(assetRoot, requested);
     if (!target.startsWith(`${assetRoot}${path.sep}`) && target !== path.join(PUBLIC, 'index.html')) return json(res, 403, { error: 'Forbidden.' });
     fs.readFile(target, (err, content) => {

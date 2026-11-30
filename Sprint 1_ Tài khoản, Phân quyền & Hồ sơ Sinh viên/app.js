@@ -16,11 +16,11 @@ async function request(path, options = {}) {
 function postLoginDestination(user, requestedPath) {
   if (!requestedPath) return '';
   const path = new URL(requestedPath, window.location.origin).pathname;
-  const common = path === '/' || path === '/index.html' || path === '/jobs.html' || path.startsWith('/jobs/') || ['/matches.html', '/ai-tools.html', '/notifications.html'].includes(path);
+  const common = path === '/' || path === '/index.html' || path === '/jobs.html' || path === '/job.html' || path.startsWith('/jobs/') || ['/matches.html', '/ai-tools.html', '/notifications.html'].includes(path);
   const allowedByRole = {
-    student: common || ['/apply.html', '/cv.html', '/applications.html', '/my-jobs.html'].includes(path),
-    employer: common || ['/employer.html', '/employer-profile.html', '/ats.html'].includes(path),
-    admin: path === '/' || path === '/index.html' || path === '/moderation.html'
+    student: common || ['/apply.html', '/cv.html', '/applications.html', '/my-jobs.html', '/network.html', '/interviews.html', '/sprint7/interviews.html', '/coach.html', '/sprint8/coach.html', '/privacy.html', '/sprint9/privacy.html', '/recommendations.html', '/sprint10/recommendations.html'].includes(path),
+    employer: common || ['/employer.html', '/employer-profile.html', '/ats.html', '/network.html', '/interviews.html', '/sprint7/interviews.html', '/privacy.html', '/sprint9/privacy.html', '/recommendations.html', '/sprint10/recommendations.html'].includes(path),
+    admin: path === '/' || path === '/index.html' || ['/moderation.html', '/admin.html', '/sprint9/admin.html', '/privacy.html', '/sprint9/privacy.html', '/quality.html', '/sprint10/quality.html'].includes(path)
   };
   if (allowedByRole[user?.role]) return requestedPath;
   return ({ student: '/jobs.html', employer: '/employer.html', admin: '/moderation.html' })[user?.role] || '/';
