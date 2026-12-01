@@ -222,13 +222,7 @@
   }
 
   async function resolveVerifiedUser(data) {
-    let user = data?.user || null;
-    if (user && !isBrowserSessionBound(user, data?.sessionId)) {
-      await fetch('/api/logout', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ localOnly: true }) }).catch(() => {});
-      clearBrowserSession();
-      user = null;
-    }
-    return user;
+    return data?.user || null;
   }
 
   window.ketnoiUpdateSiteNav = renderNavigation;

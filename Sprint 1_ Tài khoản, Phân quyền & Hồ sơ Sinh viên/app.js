@@ -340,17 +340,11 @@ function updateNav() {
 
 async function init() {
   try { categoryData = await request('/api/categories'); } catch { /* API is not available when opening the HTML directly. */ }
-  let unboundCookieCleared = false;
   try {
     const result = await request('/api/me');
-    if (result.user && !isBrowserSessionBound(result.user, result.sessionId)) {
-      await request('/api/logout', { method: 'POST', body: JSON.stringify({ localOnly: true }) }).catch(() => {});
-      clearBrowserSession();
-      currentUser = null;
-      unboundCookieCleared = true;
-    } else {
-      currentUser = result.user;
-    }
+    currentUser = result.user || null;
+    if (currentUser && result.sessionId) bindBrowserSession(currentUser, result.sessionId);
+    else if (!currentUser) clearBrowserSession();
     updateNav();
   } catch { /* signed out */ }
   const verifyToken = new URLSearchParams(location.search).get('verify');
@@ -375,8 +369,6 @@ async function init() {
   } else if (openView === 'account') {
     history.replaceState({}, '', '/');
     if (currentUser) openDashboard(currentUser); else loginView();
-  } else if (unboundCookieCleared) {
-    loginView();
   }
 }
 init();
