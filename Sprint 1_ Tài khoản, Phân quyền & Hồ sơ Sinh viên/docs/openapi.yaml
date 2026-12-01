@@ -53,7 +53,7 @@ paths:
   /api/login:
     post:
       tags: [Account]
-      summary: Sign in and issue a seven day session cookie
+      summary: Sign in and issue a browser-bound HttpOnly session cookie (24h server TTL)
       requestBody:
         required: true
         content:
@@ -79,7 +79,7 @@ paths:
     post:
       tags: [Account]
       security: [{ sessionCookie: [] }]
-      summary: Rotate the current session and extend expiry by seven days
+      summary: Rotate the current session token and extend server TTL by 24 hours
       responses:
         '200': { description: Rotated session cookie }
         '401': { description: Session expired }
@@ -129,7 +129,32 @@ paths:
     get:
       tags: [Reference]
       responses:
-        '200': { description: Industry, school, location and skill choices }
+        '200': { description: Industry, school, location and skill choices (base + admin custom entries) }
+  /api/admin/categories:
+    get:
+      tags: [Reference]
+      security: [{ sessionCookie: [] }]
+      summary: Read merged categories and admin-added custom entries (admin role required)
+      responses:
+        '200': { description: Current categories and customCategories }
+        '403': { description: Admin role required }
+    post:
+      tags: [Reference]
+      security: [{ sessionCookie: [] }]
+      summary: Add a custom industry, school, location or skill taxonomy entry (admin role required)
+      responses:
+        '201': { description: Category added }
+        '400': { description: Invalid input }
+        '403': { description: Admin role required }
+        '409': { description: Duplicate category }
+    delete:
+      tags: [Reference]
+      security: [{ sessionCookie: [] }]
+      summary: Remove a custom category entry (admin role required)
+      responses:
+        '200': { description: Category removed }
+        '403': { description: Admin role required }
+        '404': { description: Entry not found }
   /api/skills/normalize:
     post:
       tags: [Reference]

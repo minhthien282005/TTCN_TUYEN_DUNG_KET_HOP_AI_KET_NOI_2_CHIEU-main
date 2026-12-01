@@ -59,19 +59,33 @@ db.securityState ||= { loginAttempts: {} };
 db.securityState.loginAttempts ||= {};
 if (db.securityState.requestWindows) { delete db.securityState.requestWindows; dataUpgraded = true; }
 const requestWindows = new Map();
-const categories = {
+db.customCategories ||= { industries: [], schools: [], locations: [], skills: [] };
+for (const key of ['industries', 'schools', 'locations', 'skills']) if (!Array.isArray(db.customCategories[key])) db.customCategories[key] = [];
+const baseCategories = {
   industries: ['Công nghệ thông tin', 'Tài chính - Ngân hàng', 'Marketing', 'Thiết kế', 'Kinh doanh', 'Giáo dục', 'Kỹ thuật'],
-  schools: ['Đại học Bách khoa Hà Nội', 'Đại học Công nghệ - ĐHQGHN', 'Đại học Kinh tế Quốc dân', 'Đại học Bách khoa TP.HCM', 'Đại học FPT', 'Khác'],
-  locations: ['Hà Nội', 'TP. Hồ Chí Minh', 'Đà Nẵng', 'Cần Thơ', 'Remote'],
-  skills: skillTaxonomy.map(skill => skill.name)
+  schools: ['Đại học Bách khoa Hà Nội', 'Đại học Công nghệ - ĐHQGHN', 'Đại học Kinh tế Quốc dân', 'Đại học Bách khoa TP.HCM', 'Đại học FPT', 'Đại học Khoa học Tự nhiên TP.HCM', 'Đại học Đà Nẵng', 'Đại học Cần Thơ', 'Đại học Ngoại thương', 'Đại học Thương mại', 'Khác'],
+  locations: ['Hà Nội', 'TP. Hồ Chí Minh', 'Đà Nẵng', 'Cần Thơ', 'Remote']
 };
+function allSkillTaxonomy() {
+  const customSkills = (db.customCategories?.skills || []).map(item => typeof item === 'string' ? { name: item, aliases: [], group: 'Custom' } : { name: item.name, aliases: Array.isArray(item.aliases) ? item.aliases : [], group: item.group || 'Custom' }).filter(item => item.name);
+  return [...skillTaxonomy, ...customSkills];
+}
+function currentCategories() {
+  const custom = db.customCategories || {};
+  return {
+    industries: [...new Set([...baseCategories.industries, ...(custom.industries || [])])],
+    schools: [...new Set([...baseCategories.schools, ...(custom.schools || [])])],
+    locations: [...new Set([...baseCategories.locations, ...(custom.locations || [])])],
+    skills: [...new Set(allSkillTaxonomy().map(skill => skill.name))]
+  };
+}
 const tokenHash = token => crypto.createHmac('sha256', TOKEN_PEPPER).update(String(token)).digest('hex');
 const boundedList = (value, maxItems = 30, maxLength = 160) => Array.isArray(value)
   ? [...new Set(value.map(item => cleanText(item, maxLength)).filter(Boolean))].slice(0, maxItems) : [];
 function normalizeSkill(value) {
   const normalize = text => cleanText(text, 80).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
   const normalized = normalize(value);
-  const found = skillTaxonomy.find(skill => [skill.name, ...skill.aliases].some(alias => normalize(alias) === normalized));
+  const found = allSkillTaxonomy().find(skill => [skill.name, ...(skill.aliases || [])].some(alias => normalize(alias) === normalized));
   return found?.name || cleanText(value, 80);
 }
 
@@ -195,7 +209,46 @@ async function api(req, res, url) {
   }
   const activeAuth = authSession(req);
   const user = activeAuth?.user || null;
-  if (req.method === 'GET' && url.pathname === '/api/categories') return json(res, 200, categories);
+  if (req.method === 'GET' && url.pathname === '/api/categories') return json(res, 200, currentCategories());
+  if (url.pathname === '/api/admin/categories') {
+    if (!user) return json(res, 401, { error: 'Vui lòng đăng nhập.' });
+    if (user.role !== 'admin') return json(res, 403, { error: 'Chỉ quản trị viên được quản lý danh mục hệ thống.' });
+    if (req.method === 'GET') return json(res, 200, { categories: currentCategories(), customCategories: db.customCategories });
+    if (req.method === 'POST') {
+      const body = await readBody(req);
+      const type = cleanText(body.type, 30);
+      const value = cleanText(body.value, 120);
+      if (!['industries', 'schools', 'locations', 'skills'].includes(type) || !value) {
+        return json(res, 400, { error: 'Loại danh mục hoặc giá trị thêm mới chưa hợp lệ.' });
+      }
+      const existingList = currentCategories()[type] || [];
+      if (existingList.some(item => item.toLowerCase() === value.toLowerCase())) {
+        return json(res, 409, { error: 'Mục này đã tồn tại trong danh mục chuẩn.' });
+      }
+      if (type === 'skills') {
+        const aliases = boundedList(body.aliases, 15, 60);
+        const group = cleanText(body.group || 'Custom', 60) || 'Custom';
+        db.customCategories.skills.push({ name: value, aliases, group });
+      } else {
+        db.customCategories[type].push(value);
+      }
+      audit(user.id, 'admin.category.add', `${type}:${value}`); save();
+      return json(res, 201, { categories: currentCategories(), customCategories: db.customCategories });
+    }
+    if (req.method === 'DELETE') {
+      const body = await readBody(req);
+      const type = cleanText(body.type, 30);
+      const value = cleanText(body.value, 120);
+      if (!['industries', 'schools', 'locations', 'skills'].includes(type) || !value) {
+        return json(res, 400, { error: 'Thông tin xóa danh mục không hợp lệ.' });
+      }
+      const before = db.customCategories[type].length;
+      db.customCategories[type] = db.customCategories[type].filter(item => (typeof item === 'string' ? item : item.name) !== value);
+      if (db.customCategories[type].length === before) return json(res, 404, { error: 'Chỉ có thể xóa các mục tùy chỉnh đã thêm.' });
+      audit(user.id, 'admin.category.remove', `${type}:${value}`); save();
+      return json(res, 200, { categories: currentCategories(), customCategories: db.customCategories });
+    }
+  }
   if (req.method === 'POST' && url.pathname === '/api/skills/normalize') {
     const body = await readBody(req);
     if (!Array.isArray(body.skills) || body.skills.length > 100) return json(res, 400, { error: 'skills cần là danh sách tối đa 100 phần tử.' });

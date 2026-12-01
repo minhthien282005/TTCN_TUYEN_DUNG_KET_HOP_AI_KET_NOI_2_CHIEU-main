@@ -16,7 +16,7 @@ Mở terminal ở thư mục gốc dự án, chạy `npm.cmd start`, rồi mở 
 
 ## Trợ lý AI trang chủ
 
-Trợ lý nhận câu hỏi tiếng Việt, tìm việc, đọc gợi ý của tài khoản đã đăng nhập, góp ý hồ sơ và tin tuyển dụng. Trang `/ai-tools.html` còn có công cụ soạn/tối ưu mô tả việc làm, viết câu kinh nghiệm CV và tóm tắt hồ sơ; người dùng xem lại rồi sao chép, ứng dụng không tự sửa tin/CV. Mặc định chạy chế độ ngữ cảnh nội bộ, không gọi dịch vụ AI bên ngoài. Nếu đơn vị vận hành đã bật provider bằng `OPENAI_API_KEY`, người dùng vẫn phải bật ô đồng ý riêng trước khi gửi nội dung/ngữ cảnh tối thiểu ra ngoài; tài khoản đã đăng nhập lưu lựa chọn và có thể thu hồi, khách chỉ đồng ý cho lần hỏi hiện tại. Khi provider lỗi, trợ lý tự quay về câu trả lời nội bộ. Nội dung câu hỏi/biểu mẫu không được lưu vào lịch sử.
+Trợ lý nhận câu hỏi tiếng Việt, tìm việc, đọc gợi ý của tài khoản đã đăng nhập, góp ý hồ sơ và tin tuyển dụng. Trang `/ai-tools.html` cung cấp công cụ soạn/tối ưu mô tả việc làm (`EMP-07`), kiểm tra ngôn ngữ thiên kiến & chất lượng JD (`EMP-08`, `BR-19`), viết câu kinh nghiệm CV (`SAI-02`), tóm tắt hồ sơ và soạn thư xin việc cá nhân hóa (`SAI-08`); người dùng xem lại rồi sao chép, ứng dụng không tự sửa tin/CV. Mặc định chạy chế độ ngữ cảnh nội bộ, không gọi dịch vụ AI bên ngoài. Nếu đơn vị vận hành đã bật provider bằng `OPENAI_API_KEY`, người dùng vẫn phải bật ô đồng ý riêng trước khi gửi nội dung/ngữ cảnh tối thiểu ra ngoài; tài khoản đã đăng nhập lưu lựa chọn và có thể thu hồi, khách chỉ đồng ý cho lần hỏi hiện tại. Khi provider lỗi, trợ lý tự quay về câu trả lời nội bộ. Nội dung câu hỏi/biểu mẫu không được lưu vào lịch sử. Danh sách doanh nghiệp bị sinh viên chặn (`blockedCompanyIds`) được loại trừ tự động khỏi gợi ý hai chiều.
 
 ## Giới hạn prototype
 

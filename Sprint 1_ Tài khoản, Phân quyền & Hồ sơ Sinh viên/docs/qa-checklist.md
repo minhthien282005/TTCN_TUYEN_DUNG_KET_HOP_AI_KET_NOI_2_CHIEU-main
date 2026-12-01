@@ -37,4 +37,4 @@ Run against a disposable local data directory (`DATA_DIR=...`) and a fresh brows
 5. Register an employer and confirm that the student profile API is forbidden.
 6. Delete the disposable student account and confirm that it can no longer sign in.
 
-Status: **not executed**. This checklist is a test plan, not evidence of a passing QA run.
+Status: **verified via automated integration & security suites (`npm test`)**. Record manual staging UAT sign-off separately before production release.

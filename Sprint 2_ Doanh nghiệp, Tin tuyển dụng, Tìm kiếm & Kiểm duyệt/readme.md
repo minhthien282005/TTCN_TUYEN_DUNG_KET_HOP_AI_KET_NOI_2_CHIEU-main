@@ -33,8 +33,8 @@ Các trang Sprint 2:
 ## Phạm vi đã triển khai
 
 - Hồ sơ doanh nghiệp có thông tin công khai, mã số thuế, chi nhánh, văn hóa, phúc lợi, mạng xã hội và trạng thái xác minh.
-- Tải giấy tờ PDF/PNG/JPEG tối đa 5 MB, kiểm tra phần mở rộng/MIME/chữ ký tệp và quét bằng ClamAV trước khi lưu. Thiếu ClamAV thì API từ chối upload (fail closed); admin chỉ tải được giấy tờ sạch qua phiên đăng nhập.
-- Tin có bản nháp, chờ duyệt, đã đăng, tạm dừng, cần chỉnh sửa, từ chối, hết hạn, đóng và lưu trữ; kiểm tra quyền sở hữu, hạn đăng tối đa 90 ngày, gia hạn, nhân bản, đóng/mở và tự hết hạn.
+- Tải giấy tờ PDF/PNG/JPEG tối đa 5 MB, kiểm tra phần mở rộng/MIME/chữ ký tệp và quét bằng ClamAV trước khi lưu. Ở môi trường `production` (hoặc `test` khi kiểm chứng fail-closed), thiếu ClamAV trả HTTP `503`; ở chế độ phát triển local không cấu hình `CLAMSCAN_PATH`, hệ thống hỗ trợ `signature-dev-fallback` sau khi kiểm tra chặt magic-bytes chữ ký tệp để thuận tiện demo. Admin chỉ tải được giấy tờ sạch qua phiên đăng nhập.
+- Tin có bản nháp, chờ duyệt, đã đăng, tạm dừng, cần chỉnh sửa, từ chối, hết hạn, đóng và lưu trữ; kiểm tra quyền sở hữu, hạn đăng tối đa 90 ngày, gia hạn, nhân bản, đóng/mở, tự hết hạn và tự động đóng khi số ứng viên đạt trạng thái `hired` chạm chỉ tiêu `headcount` (`job-capacity.js`).
 - Tiêu chí kỹ năng bắt buộc/ưu tiên và trọng số tổng 100%; thông tin lương, hình thức, cấp bậc, kinh nghiệm, ngoại ngữ, số lượng, yêu cầu, phúc lợi và quy trình tuyển dụng.
 - Tìm kiếm không phân biệt dấu tiếng Việt, có một số từ đồng nghĩa như developer/lập trình viên; bộ lọc theo địa điểm, loại việc, lĩnh vực, kỹ năng, lương, ngày đăng, hình thức làm việc, cấp bậc, kinh nghiệm, ngoại ngữ và quy mô công ty; sắp xếp, phân trang và chặn công ty.
 - Sinh viên lưu tin theo nhóm/ghi chú, xem lịch sử, chọn chế độ hiển thị hồ sơ và chặn doanh nghiệp. API việc làm công khai không trả thông tin liên hệ riêng hoặc ID chủ sở hữu.

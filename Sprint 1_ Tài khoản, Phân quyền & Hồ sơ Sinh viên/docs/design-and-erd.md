@@ -6,7 +6,7 @@
 - Local persistence: `data/db.json` for a disposable prototype. Production/staging must use a transactional database and managed session storage.
 - Identity: UUID user IDs, explicit `student` and `employer` roles, owner-scoped profile endpoints, default-private profile visibility.
 - Password hashing: Node `scrypt` keeps the prototype dependency-free. The original Sprint 1 criterion names Argon2/bcrypt; switching algorithms requires a reviewed dependency decision and hash-version migration.
-- Session: random opaque ID in an HttpOnly, SameSite=Lax cookie, seven day expiry, Secure flag in production. Sign-in lock and request windows currently live in process memory, so replicas do not share enforcement.
+- Session: random opaque token hashed with HMAC-SHA256 in a session-only `HttpOnly; SameSite=Lax` cookie (`Secure` in production), bound to browser client fingerprint (`uaHash`) and `localStorage` session ID (`kn_session_bind`), 24-hour server TTL. Request windows live in process memory (`Map`), while failed sign-in lockouts persist in `db.securityState.loginAttempts`.
 - Verification/reset token: random, single-use, 15 minute token; only HMAC digest is persisted. Local mode returns a development link. Production email delivery is a deployment dependency.
 - API errors: JSON `{ "error": "..." }`; 400 validation, 401 unauthenticated, 403 forbidden/unverified, 409 conflict, 429 rate limit.
 

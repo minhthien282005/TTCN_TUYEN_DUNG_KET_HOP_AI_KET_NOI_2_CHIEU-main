@@ -4,8 +4,8 @@ All routes are same-origin JSON; account-specific routes use the existing HttpOn
 
 ## `GET /api/sprint5/matches`
 
-- Student: ranked public jobs, score, matched/missing skills, explanation and job URL.
-- Employer: candidates with public profiles matched against that employer's published jobs. Contact details and CV files are omitted.
+- Student: ranked public jobs, score, matched/missing skills, explanation and job URL (excluding `blockedCompanyIds`).
+- Employer: candidates with public profiles matched against that employer's published jobs (excluding students who blocked the company). Contact details and CV files are omitted.
 - Returns 401 if signed out and 403 for unsupported roles.
 
 ## `POST /api/sprint5/chat`
@@ -14,7 +14,7 @@ Body: `{ "message": "...", "externalConsent": false }`. Works for guests and sig
 
 ## `POST /api/sprint5/assist`
 
-Requires a student/employer session. Employer task: `job_description`; student tasks: `cv_bullet` or `cv_summary`. Accepts bounded form details and returns `{ "suggestion": "...", "mode": "contextual|generative" }`. Suggestions are not saved to the profile/job.
+Requires a student/employer session. Employer tasks: `job_description` or `jd_check` (bias, unrealistic intern experience per `BR-19`, salary transparency); student tasks: `cv_bullet`, `cv_summary`, or `cover_letter`. Accepts bounded form details and returns `{ "suggestion": "...", "mode": "contextual|generative" }`. Suggestions are not saved to the profile/job.
 
 ## `GET /api/sprint5/status`
 
@@ -23,4 +23,3 @@ Reports whether matching and optional generative assistance are configured and w
 ## `POST /api/sprint5/consent`
 
 Account session required. Body: `{ "granted": true|false }`. Records the latest user choice for external AI processing; account deletion removes these consent records.
-<!-- Note: Sprint 5 update date 10/11/2026. -->

@@ -20,7 +20,7 @@ Request logs are JSON on stdout with request ID, method, path, response status, 
 ## Local backup / restore drill
 
 1. Stop the local server so the JSON snapshot is stable.
-2. Run `node "Sprint 1_ Tài khoản, Phân quyền & Hồ sơ Sinh viên/scripts/backup.js"` (optional destination directory as first argument).
+2. Run `npm.cmd run backup` (or `node "Sprint 1_ Tài khoản, Phân quyền & Hồ sơ Sinh viên/scripts/backup.js"` with an optional destination directory as first argument).
 3. Copy a backup to a disposable `DATA_DIR` as `db.json` and start the app against that directory to verify recovery.
 4. Delete the disposable restore after the drill. Keep backups outside source control; `.gitignore` excludes `backups/`.
 
@@ -28,4 +28,4 @@ This file-copy process is a development drill only. A deployed database requires
 
 ## CI
 
-`.github/workflows/ci.yml` checks JavaScript syntax and taxonomy JSON on push and pull request. It is not a substitute for the manual API/UI QA plan. The workflow has not been run in this local review.
+`.github/workflows/ci.yml` checks JavaScript syntax across all sprints, validates skill taxonomy JSON, and runs the automated integration test suites (`test:sprint2`, `test:sprint3`, `test:sprint4`, `test:sprint11`) on push and pull request.

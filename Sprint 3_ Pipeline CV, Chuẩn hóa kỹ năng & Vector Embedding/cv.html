@@ -44,8 +44,31 @@
         <div class="s3-form-actions"><button class="s3-button" type="submit">Lưu các mục hồ sơ</button><span id="sections-result" class="s3-inline-message" role="status"></span></div>
       </form>
     </section>
+    <section class="s3-panel" aria-labelledby="cv-score-title">
+      <div class="s3-panel-heading"><div><span class="s3-number">05</span><h2 id="cv-score-title">Chấm điểm CV &amp; tạo CV chuẩn ATS</h2></div><span class="s3-cap">SAI-01 · SP-13</span></div>
+      <div id="cv-review-box" class="s3-score-wrap"><p class="s3-muted">Đang phân tích điểm hoàn thiện CV theo rubric 6 tiêu chí…</p></div>
+      <div class="s3-builder-bar">
+        <label class="s3-template-select">Mẫu CV xuất bản
+          <select id="cv-template-style">
+            <option value="modern">ATS Hiện đại (Tech &amp; Data)</option>
+            <option value="classic">ATS Tinh gọn (Kinh tế &amp; Đa ngành)</option>
+          </select>
+        </label>
+        <button class="s3-button" id="open-cv-builder" type="button">Xem trước &amp; xuất PDF ↗</button>
+      </div>
+    </section>
     <section class="s3-embedding" aria-live="polite"><div><strong>Sẵn sàng cho matching</strong><p id="embedding-status">Đang kiểm tra vector hồ sơ và tin tuyển dụng…</p></div><span class="s3-vector-icon" aria-hidden="true">✳</span></section>
   </main>
+  <dialog id="cv-print-dialog" class="s3-print-dialog" aria-labelledby="cv-preview-heading">
+    <div class="s3-print-toolbar">
+      <strong id="cv-preview-heading">Bản xem trước CV chuẩn ATS</strong>
+      <div class="s3-print-actions">
+        <button type="button" class="s3-button" id="print-cv-btn">In / Lưu thành PDF</button>
+        <button type="button" class="s3-button s3-secondary" id="close-cv-dialog">Đóng</button>
+      </div>
+    </div>
+    <article id="cv-printable-sheet" class="s3-a4-sheet is-modern"></article>
+  </dialog>
   <footer class="s3-footer">Ketnoi · Bạn xem lại và quyết định mọi thay đổi cho hồ sơ của mình.</footer>
 </body>
 </html>

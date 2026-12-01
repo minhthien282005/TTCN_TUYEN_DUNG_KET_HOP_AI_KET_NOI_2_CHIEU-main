@@ -62,6 +62,7 @@ Mỗi danh sách là mảng tối đa theo giới hạn backend; trường `titl
 
 | Method | Path | Access | Tác dụng |
 |---|---|---|---|
+| GET | `/api/sprint3/cv-review` | Student | Chấm điểm CV theo rubric 6 tiêu chí (`/100`), trả ≥ 5 gợi ý cải thiện và dữ liệu chuẩn hóa cho trình xuất CV PDF chuẩn ATS (`SAI-01`, `SP-13`). |
 | GET | `/api/sprint3/embedding-status` | Student | Trạng thái vector hồ sơ/tin, provider, số tác vụ semantic đang chờ. |
 | POST | `/api/sprint3/embeddings/rebuild` | Admin | Tạo/cập nhật vector baseline và xếp hàng semantic nếu đã cấu hình Ollama loopback. |
 

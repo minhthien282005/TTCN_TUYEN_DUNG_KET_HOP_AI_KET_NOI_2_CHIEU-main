@@ -276,4 +276,25 @@ test('Sprint 5–11 end-to-end flows: CSRF, clean URLs, matching, blocking, mutu
     const openJobs = await call('/api/jobs');
     assert.equal(openJobs.data.jobs.some(item => item.id === job.id), false);
   });
+
+  await t.test('Admin dynamic category CRUD (AD-07), CV rubric review & ATS builder (SAI-01/SP-13), AI cover letter & JD checker (SAI-08/EMP-08)', async () => {
+    const addCat = await call('/api/admin/categories', { method: 'POST', cookie: adminCookie, body: { type: 'skills', value: 'Golang', aliases: ['go', 'golang'] } });
+    assert.equal(addCat.status, 201);
+    assert.ok(addCat.data.categories.skills.includes('Golang'));
+    const delCat = await call('/api/admin/categories', { method: 'DELETE', cookie: adminCookie, body: { type: 'skills', value: 'Golang' } });
+    assert.equal(delCat.status, 200);
+
+    const cvReview = await call('/api/sprint3/cv-review', { cookie: studentCookie });
+    assert.equal(cvReview.status, 200);
+    assert.equal(cvReview.data.breakdown.length, 6);
+    assert.ok(cvReview.data.suggestions.length >= 5);
+
+    const cover = await call('/api/sprint5/assist', { method: 'POST', cookie: studentCookie, body: { task: 'cover_letter', targetRole: 'Frontend Intern', company: 'Aurora Tech', evidence: 'Dự án React' } });
+    assert.equal(cover.status, 200);
+    assert.match(cover.data.suggestion, /Aurora Tech/);
+
+    const jdCheck = await call('/api/sprint5/assist', { method: 'POST', cookie: employerCookie, body: { task: 'jd_check', title: 'Thực tập sinh IT', level: 'Intern', content: 'Yêu cầu 2 năm kinh nghiệm chính thức.' } });
+    assert.equal(jdCheck.status, 200);
+    assert.match(jdCheck.data.suggestion, /BR-19/);
+  });
 });

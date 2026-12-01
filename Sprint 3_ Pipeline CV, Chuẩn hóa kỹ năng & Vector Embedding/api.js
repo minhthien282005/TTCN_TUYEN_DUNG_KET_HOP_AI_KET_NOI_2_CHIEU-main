@@ -483,6 +483,79 @@ module.exports = {
       profile.updatedAt = new Date().toISOString(); user.profile = profile; embedProfile(db, user, () => {}); audit(user.id, 'profile.sprint3_sections.update'); save();
       return respond(res, 200, { certifications: profile.certifications, activities: profile.activities, externalLinks: profile.externalLinks });
     }
+    if (req.method === 'GET' && pathname === '/api/sprint3/cv-review') {
+      const profile = user.profile || {};
+      const ownCvs = (db.resumes || []).filter(item => item.userId === user.id && item.scanStatus === 'clean').sort((a, b) => Number(Boolean(b.isDefault)) - Number(Boolean(a.isDefault)) || b.createdAt.localeCompare(a.createdAt));
+      const defaultCv = ownCvs[0] || null;
+      const parsedFields = defaultCv?.parseResult?.fields || {};
+      const skills = [...new Set([...(Array.isArray(profile.skills) ? profile.skills : []), ...(Array.isArray(parsedFields.skills?.value) ? parsedFields.skills.value : [])])];
+      const education = (Array.isArray(profile.education) && profile.education.length ? profile.education : [profile.school, profile.major].filter(Boolean).length ? [`${profile.school || ''}${profile.major ? ` — ${profile.major}` : ''}${profile.gradYear ? ` (${profile.gradYear})` : ''}`] : []).map(item => typeof item === 'string' ? item : `${item.school || ''} ${item.major || ''}`.trim()).filter(Boolean);
+      const experiences = (Array.isArray(profile.experiences) ? profile.experiences : []).map(item => typeof item === 'string' ? item : `${item.title || ''} ${item.description || ''}`.trim()).filter(Boolean);
+      const projects = (Array.isArray(profile.projects) ? profile.projects : []).map(item => typeof item === 'string' ? item : `${item.name || ''} ${item.description || ''}`.trim()).filter(Boolean);
+      const certifications = Array.isArray(profile.certifications) ? profile.certifications : [];
+      const activities = Array.isArray(profile.activities) ? profile.activities : [];
+      const links = [
+        ...(Array.isArray(profile.externalLinks) ? profile.externalLinks.map(row => row.url).filter(Boolean) : []),
+        ...[profile.portfolioLinks?.github, profile.portfolioLinks?.design, profile.portfolioLinks?.project].filter(Boolean)
+      ];
+      const combinedEvidence = [...experiences, ...projects].join(' ');
+      const hasMetrics = /\b(\d+%|\d+\+|\d+\s*(người|users|khách|ms|giây|dự án|bài|trang|api|module|tháng|tuần))\b/i.test(combinedEvidence);
+
+      const sContact = (profile.fullName ? 5 : 0) + (profile.phone ? 4 : 0) + (profile.location ? 3 : 0) + (profile.bio && profile.bio.length >= 30 ? 3 : 0);
+      const sEdu = (education.length ? 8 : 0) + ((profile.desiredRoles || []).length ? 4 : 0) + (profile.gpa ? 3 : 0);
+      const sSkills = Math.min(20, skills.length * 4);
+      const sExp = Math.min(20, experiences.length * 10 + projects.length * 8);
+      const sQuant = (hasMetrics ? 10 : (combinedEvidence.length >= 60 ? 5 : 0)) + (links.length ? 5 : 0);
+      const sAts = (defaultCv ? 8 : 0) + (certifications.length || activities.length ? 4 : 0) + ((profile.languages || []).length ? 3 : 0);
+      const breakdown = [
+        { id: 'contact', label: 'Cấu trúc & Thông tin liên hệ', score: sContact, max: 15 },
+        { id: 'education', label: 'Học vấn & Định hướng nghề nghiệp', score: sEdu, max: 15 },
+        { id: 'skills', label: 'Từ khóa & Kỹ năng chuyên môn', score: sSkills, max: 20 },
+        { id: 'experience', label: 'Dự án & Kinh nghiệm thực tế', score: sExp, max: 20 },
+        { id: 'impact', label: 'Định lượng kết quả & Portfolio', score: sQuant, max: 15 },
+        { id: 'ats', label: 'Tương thích ATS, Chứng chỉ & Ngoại ngữ', score: sAts, max: 15 }
+      ];
+      const totalScore = breakdown.reduce((sum, item) => sum + item.score, 0);
+      const suggestions = [];
+      if (!defaultCv) suggestions.push('Tải lên ít nhất 1 file CV định dạng PDF/DOCX có lớp văn bản để hệ thống bóc tách và sẵn sàng ứng tuyển.');
+      if (skills.length < 5) suggestions.push(`Bổ sung thêm kỹ năng chuyên môn chuẩn hóa (hiện có ${skills.length} kỹ năng; nên có 5–8 kỹ năng sát vị trí mục tiêu).`);
+      if (projects.length + experiences.length < 2) suggestions.push('Thêm ít nhất 2 dự án học tập hoặc kỳ thực tập, nêu rõ vai trò cá nhân và công nghệ đã sử dụng.');
+      if (!hasMetrics) suggestions.push('Định lượng thành tựu bằng con số cụ thể (ví dụ: thời gian phản hồi, số màn hình/API hoàn thành, quy mô nhóm) — chỉ ghi số liệu thật.');
+      if (!links.length) suggestions.push('Đính kèm liên kết HTTPS tới GitHub, Figma hoặc sản phẩm demo ở mục Liên kết ngoài để nhà tuyển dụng kiểm chứng.');
+      if (!profile.bio || profile.bio.length < 40) suggestions.push('Viết phần giới thiệu ngắn 2–3 câu nêu rõ vị trí ứng tuyển, thế mạnh cốt lõi và thời gian có thể bắt đầu làm việc.');
+      if (!certifications.length && !(profile.languages || []).length) suggestions.push('Cập nhật trình độ ngoại ngữ (IELTS/TOEIC/giao tiếp) hoặc chứng chỉ chuyên môn để tăng điểm lọc ATS.');
+      if (!(profile.desiredRoles || []).length || !profile.location) suggestions.push('Khai báo rõ vị trí mong muốn và địa điểm làm việc để thuật toán Matching hai chiều tính đúng điểm nguyện vọng.');
+      while (suggestions.length < 5) {
+        suggestions.push('Sử dụng công cụ AI tại /ai-tools.html để trau chuốt câu mô tả dự án theo cấu trúc Hành động – Công cụ – Kết quả.');
+        if (suggestions.length < 5) suggestions.push('Đặt chế độ hiển thị hồ sơ sang "Công khai" nếu bạn muốn nhà tuyển dụng chủ động tìm thấy và gửi lời mời phỏng vấn.');
+      }
+      return respond(res, 200, {
+        totalScore,
+        maxScore: 100,
+        breakdown,
+        suggestions: suggestions.slice(0, 6),
+        cvData: {
+          fullName: profile.fullName || user.name || '',
+          email: user.email || '',
+          phone: profile.phone || '',
+          location: profile.location || '',
+          desiredRoles: profile.desiredRoles || [],
+          bio: profile.bio || '',
+          school: profile.school || '',
+          major: profile.major || '',
+          gradYear: profile.gradYear || '',
+          gpa: profile.gpa || '',
+          education,
+          skills,
+          experiences,
+          projects,
+          languages: (profile.languages || []).map(item => typeof item === 'string' ? item : `${item.name || ''} (${item.level || ''})`.trim()),
+          certifications,
+          activities,
+          links
+        }
+      });
+    }
     if (req.method === 'GET' && pathname === '/api/sprint3/embedding-status') {
       const config = configuredOllama(); const profile = db.embeddings.find(item => item.kind === 'profile' && item.entityId === user.id);
       const semanticModel = config && !config.error ? `ollama:${config.model}` : null;

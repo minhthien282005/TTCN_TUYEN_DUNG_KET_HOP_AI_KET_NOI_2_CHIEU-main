@@ -2,7 +2,7 @@
   const $ = selector => document.querySelector(selector);
   const notice = $('#s5-tools-notice');
   const consentRow = $('#s5-tools-consent-row'); const consent = $('#s5-tools-consent');
-  const jobsForm = $('#s5-job-draft-form'); const cvForm = $('#s5-cv-draft-form'); const summaryForm = $('#s5-cv-summary-form');
+  const jobsForm = $('#s5-job-draft-form'); const jdCheckForm = $('#s5-jd-check-form'); const cvForm = $('#s5-cv-draft-form'); const summaryForm = $('#s5-cv-summary-form'); const coverForm = $('#s5-cover-letter-form');
   let user = null;
   async function request(path, options = {}) {
     const response = await fetch(path, { credentials: 'same-origin', ...options, headers: { Accept: 'application/json', ...(options.body ? { 'Content-Type': 'application/json' } : {}) } });
@@ -27,6 +27,7 @@
   async function submitDraft(event, task, outputId, resultId) {
     event.preventDefault(); const form = event.currentTarget; const button = form.querySelector('[type="submit"]'); button.disabled = true; notice.textContent = 'Đang chuẩn bị bản nháp…'; showToolStatus();
     const payload = Object.fromEntries(new FormData(form)); payload.task = task; payload.externalConsent = Boolean(consent?.checked);
+    if (task === 'cover_letter' && !payload.senderName) payload.senderName = user?.profile?.fullName || user?.name || '';
     try {
       const result = await request('/api/sprint5/assist', { method: 'POST', body: JSON.stringify(payload) });
       $(outputId).value = result.suggestion; $(resultId).hidden = false;
@@ -36,14 +37,17 @@
     finally { button.disabled = false; }
   }
   jobsForm.addEventListener('submit', event => submitDraft(event, 'job_description', '#s5-job-output', '#s5-job-result'));
+  jdCheckForm?.addEventListener('submit', event => submitDraft(event, 'jd_check', '#s5-jd-check-output', '#s5-jd-check-result'));
   cvForm.addEventListener('submit', event => submitDraft(event, 'cv_bullet', '#s5-cv-output', '#s5-cv-result'));
   summaryForm.addEventListener('submit', event => submitDraft(event, 'cv_summary', '#s5-summary-output', '#s5-summary-result'));
+  coverForm?.addEventListener('submit', event => submitDraft(event, 'cover_letter', '#s5-cover-output', '#s5-cover-result'));
+  const copyLabels = { 's5-job-output': 'Sao chép bản nháp', 's5-jd-check-output': 'Sao chép nhận xét', 's5-cv-output': 'Sao chép câu mô tả', 's5-cover-output': 'Sao chép thư ứng tuyển' };
   document.addEventListener('click', async event => {
     const button = event.target.closest('[data-copy]'); if (!button) return;
     const output = document.getElementById(button.dataset.copy); if (!output?.value) return;
     try { await navigator.clipboard.writeText(output.value); button.textContent = 'Đã sao chép ✓'; }
     catch { output.focus(); output.select(); document.execCommand('copy'); button.textContent = 'Đã sao chép ✓'; }
-    setTimeout(() => { button.textContent = button.dataset.copy === 's5-job-output' ? 'Sao chép bản nháp' : button.dataset.copy === 's5-cv-output' ? 'Sao chép câu mô tả' : 'Sao chép'; }, 1800);
+    setTimeout(() => { button.textContent = copyLabels[button.dataset.copy] || 'Sao chép'; }, 1800);
   });
   init().catch(error => { notice.textContent = error.message; showToolStatus(true); });
 })();

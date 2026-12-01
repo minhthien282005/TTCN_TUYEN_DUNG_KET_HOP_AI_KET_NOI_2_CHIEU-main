@@ -45,8 +45,8 @@ npm.cmd run check
 - Runtime hiện lưu `data/db.json`; lock đăng nhập và rate limit nằm trong bộ nhớ tiến trình. Migration PostgreSQL mới là schema mục tiêu, chưa được áp dụng.
 - Mật khẩu dùng Node `scrypt`, khác tiêu chí Argon2/bcrypt trong backlog.
 - Email thật cần Resend API key và sender đã xác minh. Chưa có thông tin host, database hoặc secrets để triển khai staging.
-- Danh mục ngành/trường/địa điểm là dữ liệu mẫu đọc tĩnh; chưa có màn hình/API CRUD cho quản trị danh mục.
-- Giao diện hiện chỉ có tiếng Việt; bản dịch/i18n đầy đủ chưa làm.
+- Danh mục ngành/trường/địa điểm và 42 nhóm kỹ năng chuẩn hỗ trợ Admin bổ sung/gỡ trực tiếp qua API `/api/admin/categories` và trang `/admin.html` (`AD-07`).
+- Giao diện hỗ trợ nút chuyển đổi điều hướng song ngữ Việt – Anh (`VI · EN`, `SYS-01`).
 
 Prototype này phù hợp để review và demo local. Chưa đủ điều kiện đưa lên internet, chạy nhiều replica hoặc đánh dấu Sprint 1 đã nghiệm thu.
 

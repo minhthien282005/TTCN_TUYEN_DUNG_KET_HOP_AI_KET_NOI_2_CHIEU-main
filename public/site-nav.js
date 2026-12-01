@@ -28,6 +28,35 @@
   function roleHome(role) { return ({ student: '/jobs.html', employer: '/employer.html', admin: '/moderation.html' })[role] || '/'; }
 
   const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
+  const LANG_KEY = 'kn_lang';
+  function getLang() {
+    try { return localStorage.getItem(LANG_KEY) === 'en' ? 'en' : 'vi'; }
+    catch { return 'vi'; }
+  }
+  function setLang(next) {
+    const lang = next === 'en' ? 'en' : 'vi';
+    try { localStorage.setItem(LANG_KEY, lang); } catch {}
+    document.documentElement.lang = lang;
+    return lang;
+  }
+  const enMap = {
+    'Việc làm': 'Jobs', 'Tìm việc': 'Find Jobs', 'Việc đã lưu & lịch sử': 'Saved & History', 'Gợi ý phù hợp': 'Smart Matches',
+    'Gợi ý AI cá nhân hóa': 'AI Recommendations', 'Hồ sơ đã ứng tuyển': 'My Applications', 'Phỏng vấn & offer': 'Interviews & Offers',
+    'CV & công cụ': 'CV & AI Tools', 'CV & hồ sơ': 'CV & Profile', 'CV & hồ sơ năng lực': 'CV & Portfolio', 'AI hỗ trợ': 'AI Assistant',
+    'Hồ sơ & AI': 'Profile & AI', 'AI Coach': 'AI Career Coach', 'Công cụ AI': 'AI Writing Tools', 'Quyền riêng tư & dữ liệu': 'Privacy & Data',
+    'Nhà tuyển dụng': 'For Employers', 'Kết nối': 'Network & Chat', 'Thông báo': 'Notifications',
+    'Tuyển dụng': 'Recruiting', 'Đăng tuyển & quản lý tin': 'Post & Manage Jobs', 'Ứng viên phù hợp': 'Matched Candidates',
+    'Quản lý ứng viên': 'ATS Pipeline', 'Doanh nghiệp': 'Company', 'Hồ sơ doanh nghiệp': 'Company Profile',
+    'Tìm ứng viên & kết nối': 'Sourcing & Chat', 'Quản trị & kiểm duyệt': 'Moderation', 'An toàn & tuân thủ': 'Trust & Safety',
+    'Theo dõi gợi ý AI': 'AI Ranking Quality', 'Quyền riêng tư': 'Privacy',
+    'Đăng nhập': 'Sign in', 'Bắt đầu': 'Get started', 'Đăng xuất': 'Sign out',
+    'Xác nhận thao tác': 'Confirm action', 'Xác nhận': 'Confirm', 'Hủy': 'Cancel'
+  };
+  const tr = label => getLang() === 'en' ? (enMap[label] || label) : label;
+  window.ketnoiI18n = { getLang, setLang, t: tr };
+  document.documentElement.lang = getLang();
+  let lastRenderedUser = null;
+
   const routesByRole = {
     guest: [
       { label: 'Việc làm', items: [['/jobs.html', 'Tìm việc'], ['/matches.html', 'Gợi ý phù hợp']] },
@@ -83,9 +112,10 @@
         const link = document.querySelector('#s4-notifications-link');
         if (!link) return;
         const count = Number(data?.unread) || 0;
+        const baseLabel = escapeHtml(tr('Thông báo'));
         link.innerHTML = count > 0
-          ? `Thông báo <span class="nav-unread-badge" aria-label="${count} thông báo chưa đọc">${Math.min(count, 99)}</span>`
-          : 'Thông báo';
+          ? `${baseLabel} <span class="nav-unread-badge" aria-label="${count}">${Math.min(count, 99)}</span>`
+          : baseLabel;
       })
       .catch(() => {});
   }
@@ -93,14 +123,21 @@
   function renderNavigation(user) {
     const nav = document.querySelector('#primary-nav');
     if (!nav) return;
+    lastRenderedUser = user || null;
     renderedIdentity = userIdentity(user);
     const links = routesByRole[user?.role] || routesByRole.guest;
     const selected = activeHref(user);
-    const linkMarkup = ([href, label]) => `<a${href === '/notifications.html' ? ' id="s4-notifications-link"' : ''} href="${href}"${href === selected ? ' aria-current="page"' : ''}>${escapeHtml(label)}</a>`;
+    const langBtn = document.querySelector('#site-lang-toggle');
+    if (langBtn) {
+      const cur = getLang();
+      langBtn.textContent = cur === 'en' ? 'EN · VI' : 'VI · EN';
+      langBtn.setAttribute('aria-label', cur === 'en' ? 'Switch language to Vietnamese' : 'Chuyển ngôn ngữ sang Tiếng Anh');
+    }
+    const linkMarkup = ([href, label]) => `<a${href === '/notifications.html' ? ' id="s4-notifications-link"' : ''} href="${href}"${href === selected ? ' aria-current="page"' : ''}>${escapeHtml(tr(label))}</a>`;
     nav.innerHTML = links.map((item, index) => {
-      if (Array.isArray(item)) return `<a class="nav-direct${item[0] === selected ? ' is-active' : ''}"${item[0] === '/notifications.html' ? ' id="s4-notifications-link"' : ''} href="${item[0]}"${item[0] === selected ? ' aria-current="page"' : ''}>${escapeHtml(item[1])}</a>`;
+      if (Array.isArray(item)) return `<a class="nav-direct${item[0] === selected ? ' is-active' : ''}"${item[0] === '/notifications.html' ? ' id="s4-notifications-link"' : ''} href="${item[0]}"${item[0] === selected ? ' aria-current="page"' : ''}>${escapeHtml(tr(item[1]))}</a>`;
       const active = item.items.some(([href]) => href === selected);
-      return `<div class="nav-group${active ? ' has-active' : ''}"><button class="nav-menu-toggle" type="button" aria-expanded="false" aria-controls="site-menu-${index}"><span>${escapeHtml(item.label)}</span><svg aria-hidden="true" viewBox="0 0 12 12"><path d="m2.5 4.5 3.5 3 3.5-3"/></svg></button><div class="nav-dropdown" id="site-menu-${index}" aria-hidden="true" inert>${item.items.map(linkMarkup).join('')}</div></div>`;
+      return `<div class="nav-group${active ? ' has-active' : ''}"><button class="nav-menu-toggle" type="button" aria-expanded="false" aria-controls="site-menu-${index}"><span>${escapeHtml(tr(item.label))}</span><svg aria-hidden="true" viewBox="0 0 12 12"><path d="m2.5 4.5 3.5 3 3.5-3"/></svg></button><div class="nav-dropdown" id="site-menu-${index}" aria-hidden="true" inert>${item.items.map(linkMarkup).join('')}</div></div>`;
     }).join('');
     refreshUnreadBadge(user);
 
@@ -111,12 +148,12 @@
       const next = `${pathname}${window.location.search}${window.location.hash}`;
       const loginUrl = `/?${new URLSearchParams({ open: 'login', next })}`;
       const registerUrl = `/?${new URLSearchParams({ open: 'register', next })}`;
-      actions.innerHTML = `<a class="btn btn-quiet" href="${loginUrl}">Đăng nhập</a><a class="btn btn-primary btn-small" href="${registerUrl}">Bắt đầu <span aria-hidden="true">↗</span></a>`;
+      actions.innerHTML = `<a class="btn btn-quiet" href="${loginUrl}">${escapeHtml(tr('Đăng nhập'))}</a><a class="btn btn-primary btn-small" href="${registerUrl}">${escapeHtml(tr('Bắt đầu'))} <span aria-hidden="true">↗</span></a>`;
       return;
     }
     const name = user.profile?.fullName || user.email;
     const initial = String(name || 'U').trim().charAt(0).toUpperCase();
-    actions.innerHTML = `<a class="btn btn-quiet nav-user-chip" href="/?open=account" aria-label="Tài khoản ${escapeHtml(name)}"><span class="nav-user-avatar" aria-hidden="true">${escapeHtml(initial)}</span><span class="nav-user-name">${escapeHtml(name)}</span></a><button class="btn btn-primary btn-small" id="site-logout" type="button">Đăng xuất</button>`;
+    actions.innerHTML = `<a class="btn btn-quiet nav-user-chip" href="/?open=account" aria-label="Tài khoản ${escapeHtml(name)}"><span class="nav-user-avatar" aria-hidden="true">${escapeHtml(initial)}</span><span class="nav-user-name">${escapeHtml(name)}</span></a><button class="btn btn-primary btn-small" id="site-logout" type="button">${escapeHtml(tr('Đăng xuất'))}</button>`;
   }
 
   header.className = 'topbar site-header';
@@ -126,6 +163,7 @@
       <span class="brand-wordmark">KETNOI</span>
     </a>
     <nav class="desktop-nav site-nav" id="primary-nav" aria-label="Điều hướng chính"></nav>
+    <button class="nav-lang-btn" id="site-lang-toggle" type="button">VI · EN</button>
     <div class="nav-actions site-actions" id="nav-actions"></div>
     <button class="mobile-menu" id="mobile-menu" aria-label="Mở menu" aria-expanded="false" aria-controls="primary-nav">☰</button>`;
 
@@ -269,6 +307,13 @@
     if (group && !group.contains(event.relatedTarget)) scheduleDropdownClose(group);
   });
   document.addEventListener('click', event => {
+    const langToggle = event.target.closest('#site-lang-toggle');
+    if (langToggle) {
+      const next = setLang(getLang() === 'en' ? 'vi' : 'en');
+      renderNavigation(lastRenderedUser);
+      window.dispatchEvent(new CustomEvent('ketnoi:lang-changed', { detail: { lang: next } }));
+      return;
+    }
     const toggle = event.target.closest('.nav-menu-toggle');
     if (toggle) {
       const group = toggle.closest('.nav-group'); const opening = !group.classList.contains('is-open') || (event.detail > 0 && group.matches(':hover'));

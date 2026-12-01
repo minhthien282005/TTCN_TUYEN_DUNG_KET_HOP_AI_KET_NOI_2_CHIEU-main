@@ -182,6 +182,29 @@ function localDraft(role, task, input) {
     const lines = [`${title}${level ? ` · ${level}` : ''}${industry ? ` | ${industry}` : ''}`, '', 'Mô tả công việc', responsibilities || '• [Bổ sung 2–4 nhiệm vụ chính và kết quả mong đợi của vị trí.]', '', 'Yêu cầu', requirements || (skills ? `• Kỹ năng/kiến thức: ${skills}.\n• [Bổ sung mức kinh nghiệm hoặc điều kiện thật của vị trí.]` : '• [Bổ sung kỹ năng bắt buộc và mức kinh nghiệm phù hợp với vị trí.]'), benefits ? `\n\nQuyền lợi\n${benefits}` : ''];
     return lines.join('\n').trim();
   }
+  if (role === 'employer' && task === 'jd_check') {
+    const title = text(input.title, 120); const level = text(input.level, 80); const salaryText = text(input.salaryText, 120); const content = text(input.content, 3000);
+    const normalized = norm(`${title} ${level} ${content}`);
+    const warnings = [];
+    if (/(nam gioi|nu gioi|chi tuyen nam|chi tuyen nu|ngoai hinh ua nhin|duoi \d{2} tuoi|tuoi tu \d{2})/.test(normalized)) {
+      warnings.push('• [Thiên kiến / Bao hàm]: Phát hiện tiêu chí giới tính, tuổi tác hoặc ngoại hình. Nên thay bằng yêu cầu năng lực công việc cụ thể.');
+    }
+    if (/(thuc tap|intern)/.test(normalized) && /([1-9]\s*nam kinh nghiem|2\+ nam|3\+ nam|tren 1 nam)/.test(normalized)) {
+      warnings.push('• [Yêu cầu phi thực tế — BR-19]: Vị trí Thực tập / Intern đang yêu cầu từ 1 năm kinh nghiệm trở lên. Nên điều chỉnh về dự án học tập hoặc dưới 6 tháng thực tập.');
+    }
+    if (!salaryText && !/(luong|phu cap|vnd|trieu|thoa thuan)/.test(normalized)) {
+      warnings.push('• [Minh bạch đãi ngộ]: Chưa nêu khoảng lương hoặc mức phụ cấp thực tập. Tin có khoảng lương rõ ràng thường tăng tỷ lệ ứng tuyển từ sinh viên.');
+    }
+    if (content.length < 120) {
+      warnings.push('• [Độ chi tiết]: Nội dung JD còn ngắn; nên tách rõ 3–5 đầu việc chính, kỹ năng bắt buộc vs ưu tiên và quy trình phỏng vấn.');
+    }
+    if (/(dat coc|dong phi|le phi|chuyen khoan truoc)/.test(normalized)) {
+      warnings.push('• [Cảnh báo vi phạm — BR-09]: Phát hiện từ khóa thu phí/đặt cọc. Tin này sẽ bị hệ thống kiểm duyệt gắn cờ rủi ro cao.');
+    }
+    return warnings.length
+      ? `Kết quả rà soát JD "${title || 'Chưa đặt tiêu đề'}" (${warnings.length} điểm cần lưu ý):\n\n${warnings.join('\n')}\n\nGợi ý: Rà soát các mục trên trước khi gửi duyệt để tin đăng minh bạch và thu hút đúng ứng viên.`
+      : `Kết quả rà soát JD "${title || 'Tin tuyển dụng'}":\n• Không phát hiện ngôn ngữ thiên kiến giới tính/độ tuổi hoặc từ khóa rủi ro.\n• Yêu cầu kinh nghiệm và độ dài mô tả hợp lý.\n• Khuyến nghị: Kiểm tra lại hạn nộp và trọng số kỹ năng (tổng 100%) trước khi xuất bản.`;
+  }
   if (role === 'student' && task === 'cv_bullet') {
     const project = text(input.project, 180); const target = text(input.targetRole, 120); const skills = text(input.skills, 400); const actions = text(input.actions, 1000); const result = text(input.result, 500);
     return `${project ? `${project}${target ? ` · định hướng ${target}` : ''}. ` : ''}${actions || 'Mô tả ngắn gọn phần việc bạn trực tiếp đảm nhiệm.'}${skills ? ` Áp dụng ${skills}.` : ''} Kết quả: ${result || '[bổ sung kết quả hoặc số liệu thực tế của bạn]'}`.trim();
@@ -189,6 +212,25 @@ function localDraft(role, task, input) {
   if (role === 'student' && task === 'cv_summary') {
     const target = text(input.targetRole, 120) || 'vị trí bạn đang hướng tới'; const skills = text(input.skills, 400); const evidence = text(input.evidence, 600);
     return [`Định hướng: ${target}`, skills ? `Kỹ năng: ${skills}` : '', evidence ? `Dự án/kinh nghiệm: ${evidence}` : '', '[Bổ sung mục tiêu nghề nghiệp cụ thể của bạn.]'].filter(Boolean).join('\n');
+  }
+  if (role === 'student' && task === 'cover_letter') {
+    const target = text(input.targetRole, 120) || '[Vị trí ứng tuyển]';
+    const company = text(input.company, 140) || '[Tên doanh nghiệp]';
+    const skills = text(input.skills, 400);
+    const evidence = text(input.evidence, 800);
+    const motivation = text(input.motivation, 500);
+    const senderName = text(input.senderName, 100) || '[Họ và tên của bạn]';
+    return [
+      `Kính gửi Bộ phận Tuyển dụng ${company},`,
+      '',
+      `Tôi viết thư này để bày tỏ sự quan tâm tới vị trí ${target} tại ${company}.${motivation ? ` ${motivation}` : ''}`,
+      skills ? `\nTrong quá trình học tập và rèn luyện, tôi đã xây dựng nền tảng với các kỹ năng: ${skills}.` : '',
+      evidence ? `Điểm nổi bật trong trải nghiệm thực tế của tôi là: ${evidence}` : '\n[Bổ sung 1–2 dự án hoặc trải nghiệm thực tế chứng minh kỹ năng của bạn — không ghi thông tin chưa xác thực.]',
+      `\nTôi rất mong có cơ hội trao đổi thêm về cách mình có thể đóng góp cho đội ngũ ${company}. Xin chân thành cảm ơn Quý Công ty đã dành thời gian xem xét hồ sơ.`,
+      '',
+      'Trân trọng,',
+      senderName
+    ].filter(line => line !== '').join('\n').replace(/\n{3,}/g, '\n\n');
   }
   return '';
 }
@@ -251,13 +293,14 @@ module.exports = {
     if (req.method === 'POST' && url.pathname === '/api/sprint5/assist') {
       if (!user || !['student', 'employer'].includes(user.role)) return respond(res, user ? 403 : 401, { error: 'Đăng nhập bằng tài khoản sinh viên hoặc nhà tuyển dụng để dùng công cụ AI.' });
       return readLimitedBody(req).then(async body => {
-        const task = text(body.task, 40); const allowed = user.role === 'employer' ? ['job_description'] : ['cv_bullet', 'cv_summary'];
+        const task = text(body.task, 40); const allowed = user.role === 'employer' ? ['job_description', 'jd_check'] : ['cv_bullet', 'cv_summary', 'cover_letter'];
         if (!allowed.includes(task)) return respond(res, 400, { error: 'Tác vụ không dành cho vai trò tài khoản này.' });
         const input = {};
-        for (const key of ['title', 'industry', 'level', 'responsibilities', 'existingDescription', 'requirements', 'skills', 'benefits', 'project', 'targetRole', 'actions', 'result', 'evidence']) input[key] = text(body[key], ['responsibilities', 'existingDescription', 'actions'].includes(key) ? 1800 : 600);
+        for (const key of ['title', 'industry', 'level', 'responsibilities', 'existingDescription', 'requirements', 'skills', 'benefits', 'salaryText', 'content', 'project', 'targetRole', 'company', 'motivation', 'senderName', 'actions', 'result', 'evidence']) input[key] = text(body[key], ['responsibilities', 'existingDescription', 'actions', 'content'].includes(key) ? 3000 : 800);
         if (task === 'job_description' && input.title.length < 4) return respond(res, 400, { error: 'Nhập chức danh từ 4 ký tự trở lên trước khi tạo gợi ý.' });
         if (task === 'job_description' && !input.responsibilities && !input.existingDescription && !input.requirements && !input.skills) return respond(res, 400, { error: 'Thêm ít nhất nhiệm vụ, kỹ năng hoặc mô tả cũ để bản nháp sát với công việc thật.' });
-        if (['cv_bullet', 'cv_summary'].includes(task) && !input.targetRole && !input.project && !input.actions && !input.evidence) return respond(res, 400, { error: 'Nhập vị trí, dự án hoặc trải nghiệm để trợ lý có thông tin gợi ý.' });
+        if (task === 'jd_check' && !input.content) return respond(res, 400, { error: 'Nhập nội dung JD cần kiểm tra.' });
+        if (['cv_bullet', 'cv_summary', 'cover_letter'].includes(task) && !input.targetRole && !input.project && !input.actions && !input.evidence) return respond(res, 400, { error: 'Nhập vị trí, dự án hoặc trải nghiệm để trợ lý có thông tin gợi ý.' });
         const accountConsent = [...(db.consents || [])].reverse().find(item => item.userId === user.id && item.purpose === 'ai_assistant_external' && item.version === 'sprint5-1.0')?.granted === true;
         const result = await generateDraft(db, user, task, input, Boolean(body.externalConsent && accountConsent));
         audit?.(user.id, `ai.${task}`, 'ai_assistant');

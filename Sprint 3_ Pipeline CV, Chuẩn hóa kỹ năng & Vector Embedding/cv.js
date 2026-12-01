@@ -146,6 +146,52 @@
     } catch (error) { showMessage($('#upload-result'), error.message, true); }
   });
 
+  let latestCvReview = null;
+
+  async function loadCvReview() {
+    const box = $('#cv-review-box');
+    if (!box) return;
+    const data = await api('/api/sprint3/cv-review');
+    latestCvReview = data;
+    const badgeClass = data.totalScore >= 80 ? 'good' : data.totalScore >= 55 ? 'mid' : 'low';
+    box.innerHTML = `
+      <div class="s3-score-overview">
+        <div class="s3-score-badge ${badgeClass}"><strong>${Number(data.totalScore)}</strong><span>/ ${Number(data.maxScore)} điểm</span></div>
+        <div class="s3-score-bars">
+          ${data.breakdown.map(item => `<div class="s3-score-row"><div class="s3-score-label"><span>${escapeHtml(item.label)}</span><strong>${Number(item.score)}/${Number(item.max)}</strong></div><progress class="s3-score-meter" value="${Number(item.score)}" max="${Number(item.max)}"></progress></div>`).join('')}
+        </div>
+      </div>
+      <div class="s3-score-tips">
+        <strong>Gợi ý cải thiện cụ thể (không tự ý sửa hồ sơ):</strong>
+        <ul>${data.suggestions.map(tip => `<li>${escapeHtml(tip)}</li>`).join('')}</ul>
+      </div>`;
+  }
+
+  function renderPrintableCv() {
+    const sheet = $('#cv-printable-sheet');
+    if (!sheet || !latestCvReview?.cvData) return;
+    const d = latestCvReview.cvData;
+    const style = $('#cv-template-style')?.value === 'classic' ? 'is-classic' : 'is-modern';
+    sheet.className = `s3-a4-sheet ${style}`;
+    const contactLine = [d.email, d.phone, d.location].filter(Boolean).map(escapeHtml).join(' · ');
+    const roleLine = (d.desiredRoles || []).length ? escapeHtml(d.desiredRoles.join(' / ')) : 'Ứng viên Tiềm năng';
+    const eduItems = (d.education || []).length ? d.education : [d.school && `${d.school}${d.major ? ` — ${d.major}` : ''}${d.gradYear ? ` (${d.gradYear})` : ''}`].filter(Boolean);
+    sheet.innerHTML = `
+      <header class="cv-sheet-head">
+        <h1>${escapeHtml(d.fullName || 'Họ và tên ứng viên')}</h1>
+        <p class="cv-sheet-role">${roleLine}</p>
+        <p class="cv-sheet-contact">${contactLine || 'Cập nhật email, số điện thoại và địa điểm trong hồ sơ'}</p>
+      </header>
+      ${d.bio ? `<section class="cv-sheet-sec"><h2>Tóm tắt nghề nghiệp</h2><p>${escapeHtml(d.bio)}</p></section>` : ''}
+      ${(d.skills || []).length ? `<section class="cv-sheet-sec"><h2>Kỹ năng chuyên môn</h2><p>${d.skills.map(escapeHtml).join(' • ')}</p></section>` : ''}
+      ${eduItems.length ? `<section class="cv-sheet-sec"><h2>Học vấn</h2><ul>${eduItems.map(line => `<li>${escapeHtml(line)}${d.gpa ? ` · GPA: ${escapeHtml(d.gpa)}/4.0` : ''}</li>`).join('')}</ul></section>` : ''}
+      ${(d.experiences || []).length ? `<section class="cv-sheet-sec"><h2>Kinh nghiệm thực tế</h2><ul>${d.experiences.map(line => `<li>${escapeHtml(line)}</li>`).join('')}</ul></section>` : ''}
+      ${(d.projects || []).length ? `<section class="cv-sheet-sec"><h2>Dự án tiêu biểu</h2><ul>${d.projects.map(line => `<li>${escapeHtml(line)}</li>`).join('')}</ul></section>` : ''}
+      ${(d.certifications || []).length ? `<section class="cv-sheet-sec"><h2>Chứng chỉ</h2><ul>${d.certifications.map(c => `<li>${escapeHtml([c.title, c.organization, c.issuedAt].filter(Boolean).join(' — '))}</li>`).join('')}</ul></section>` : ''}
+      ${(d.activities || []).length ? `<section class="cv-sheet-sec"><h2>Giải thưởng &amp; Hoạt động</h2><ul>${d.activities.map(a => `<li>${escapeHtml([a.title, a.organization, a.description].filter(Boolean).join(' — '))}</li>`).join('')}</ul></section>` : ''}
+      ${(d.languages || []).length || (d.links || []).length ? `<section class="cv-sheet-sec"><h2>Ngoại ngữ &amp; Liên kết</h2><p>${[...(d.languages || []), ...(d.links || [])].map(escapeHtml).join(' · ')}</p></section>` : ''}`;
+  }
+
   $('#review-form').addEventListener('submit', async event => {
     event.preventDefault();
     const form = event.currentTarget; const selected = [...form.querySelectorAll('input[name="confirmFields"]:checked')].map(item => item.value); const fields = {};
@@ -153,25 +199,36 @@
       const control = form.elements.namedItem(key);
       fields[key] = ['skills', 'education', 'experiences'].includes(key) ? splitLines(control.value) : control.value.trim();
     }
-    try { await api(`/api/sprint3/cvs/${encodeURIComponent(activeCvId)}/confirm`, { method: 'POST', body: JSON.stringify({ confirmFields: selected, fields }) }); showMessage($('#upload-result'), 'Đã cập nhật những trường bạn chọn vào hồ sơ.'); $('#review-panel').hidden = true; await Promise.all([loadCvs(), loadEmbeddingStatus()]); }
+    try { await api(`/api/sprint3/cvs/${encodeURIComponent(activeCvId)}/confirm`, { method: 'POST', body: JSON.stringify({ confirmFields: selected, fields }) }); showMessage($('#upload-result'), 'Đã cập nhật những trường bạn chọn vào hồ sơ.'); $('#review-panel').hidden = true; await Promise.all([loadCvs(), loadEmbeddingStatus(), loadCvReview()]); }
     catch (error) { showMessage($('#upload-result'), error.message, true); }
   });
   $('#cancel-review').addEventListener('click', () => { $('#review-panel').hidden = true; });
-  $('#refresh-cvs').addEventListener('click', () => loadCvs().catch(error => showMessage($('#upload-result'), error.message, true)));
+  $('#refresh-cvs').addEventListener('click', () => Promise.all([loadCvs(), loadCvReview()]).catch(error => showMessage($('#upload-result'), error.message, true)));
 
   $('#sections-form').addEventListener('submit', async event => {
     event.preventDefault(); const form = event.currentTarget;
     const payload = Object.fromEntries(['certifications', 'activities', 'externalLinks'].map(key => [key, parseSections(form.elements.namedItem(key).value, key)]));
-    try { await api('/api/sprint3/profile-sections', { method: 'PATCH', body: JSON.stringify(payload) }); showMessage($('#sections-result'), 'Các mục hồ sơ đã được lưu.'); await loadEmbeddingStatus(); }
+    try { await api('/api/sprint3/profile-sections', { method: 'PATCH', body: JSON.stringify(payload) }); showMessage($('#sections-result'), 'Các mục hồ sơ đã được lưu.'); await Promise.all([loadEmbeddingStatus(), loadCvReview()]); }
     catch (error) { showMessage($('#sections-result'), error.message, true); }
   });
+
+  $('#cv-template-style')?.addEventListener('change', renderPrintableCv);
+  $('#open-cv-builder')?.addEventListener('click', async () => {
+    if (!latestCvReview) await loadCvReview().catch(() => {});
+    renderPrintableCv();
+    const dlg = $('#cv-print-dialog');
+    if (typeof dlg?.showModal === 'function') dlg.showModal();
+    else dlg?.setAttribute('open', '');
+  });
+  $('#close-cv-dialog')?.addEventListener('click', () => $('#cv-print-dialog')?.close());
+  $('#print-cv-btn')?.addEventListener('click', () => window.print());
 
   (async () => {
     try {
       if (!await ensureStudent()) return;
       const [cvs, sections] = await Promise.all([loadCvs(), api('/api/sprint3/profile-sections')]);
       for (const key of ['certifications', 'activities', 'externalLinks']) $('#sections-form').elements.namedItem(key).value = sectionLines(sections[key], key);
-      await loadEmbeddingStatus();
+      await Promise.all([loadEmbeddingStatus(), loadCvReview()]);
       if (cvs.some(cv => ['queued', 'processing', 'retry_wait'].includes(cv.status))) beginPolling();
     } catch (error) { sessionMessage.hidden = false; sessionMessage.textContent = error.message; }
   })();

@@ -19,7 +19,7 @@ $env:CLAMSCAN_PATH = 'C:\Program Files\ClamAV\clamscan.exe'
 npm.cmd start
 ```
 
-Nếu thiếu ClamAV, API từ chối upload với HTTP 503 và không lưu CV. Không dùng `CLAMSCAN_ARGS_JSON` trong môi trường thật; biến này chỉ dành cho harness kiểm thử.
+Nếu thiếu ClamAV trong môi trường `production` (hoặc khi chạy bộ test fail-closed `NODE_ENV=test`), API từ chối upload với HTTP 503 và không lưu CV. Trong chế độ phát triển local (`development`) khi chưa cài ClamAV, hệ thống kiểm tra chặt chữ ký magic-bytes của PDF/DOCX và ghi nhận `scanEngine: 'signature-dev-fallback'` để sinh viên có thể thử luồng phân tích CV ngay trên máy cá nhân. Không dùng `CLAMSCAN_ARGS_JSON` trong môi trường thật; biến này chỉ dành cho harness kiểm thử.
 
 Để bật OCR cho PDF scan, cài Poppler và Tesseract có gói ngôn ngữ tiếng Việt/Anh rồi cấu hình thêm trước khi khởi động:
 
@@ -56,7 +56,8 @@ npm.cmd run test:sprint2
 | SP-09 | Có danh sách liên kết ngoài; chỉ nhận URL HTTPS. |
 | SP-11 | Upload nhiều PDF/DOCX, chọn mặc định, giới hạn dung lượng và quét ClamAV fail-closed. |
 | SP-12 | Pipeline bất đồng bộ, parser rule-based mặc định và Ollama local tùy chọn, confidence theo trường, chỉnh sửa/xác nhận trước khi ghi hồ sơ. |
-| MT-01 | Chuẩn hóa theo taxonomy kỹ năng hiện có, sinh vector baseline và lưu embedding hồ sơ/tin. |
+| SP-13 / SAI-01 | Chấm điểm CV theo rubric 6 tiêu chí (`/100` điểm + ≥ 5 gợi ý cải thiện cụ thể) và trình tạo/xem trước/xuất CV PDF chuẩn ATS (2 mẫu giao diện) ngay trên `/cv.html`. |
+| MT-01 | Chuẩn hóa theo taxonomy 42 nhóm kỹ năng hiện có, sinh vector baseline và lưu embedding hồ sơ/tin. |
 | SYS-05 | Queue cục bộ có trạng thái, tối đa 3 lần thử, khôi phục tác vụ dở khi restart. |
 
 ## Giới hạn cần nắm rõ

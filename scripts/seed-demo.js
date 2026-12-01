@@ -73,9 +73,67 @@ function hashPassword(value) {
   return `${salt}:${scryptSync(value, salt, 64).toString('hex')}`;
 }
 
+const lastNames = ['Nguyễn', 'Trần', 'Lê', 'Phạm', 'Hoàng', 'Huỳnh', 'Phan', 'Vũ', 'Võ', 'Đặng', 'Bùi', 'Đỗ', 'Hồ', 'Ngô', 'Dương'];
+const middleNames = ['Minh', 'Quốc', 'Gia', 'Thanh', 'Hoàng', 'Ngọc', 'Phương', 'Thảo', 'Đức', 'Tuấn', 'Khánh', 'Hải'];
+const firstNames = ['Anh', 'Bảo', 'Châu', 'Dũng', 'Giang', 'Hà', 'Hiếu', 'Huy', 'Khang', 'Khoa', 'Linh', 'Long', 'Mai', 'My', 'Nam', 'Ngân', 'Nhi', 'Phúc', 'Quang', 'Sơn', 'Tâm', 'Thư', 'Trang', 'Trúc', 'Uyên', 'Việt'];
+const extraTracks = [
+  { role: 'Frontend Developer Intern', major: 'Công nghệ thông tin', industry: 'Công nghệ thông tin', skills: ['JavaScript', 'React', 'TypeScript', 'HTML', 'CSS', 'Git'], project: 'Xây dựng ứng dụng quản lý công việc nhóm bằng React và TypeScript, tối ưu thời gian phản hồi giao diện.' },
+  { role: 'Backend Node.js Intern', major: 'Kỹ thuật phần mềm', industry: 'Công nghệ thông tin', skills: ['Node.js', 'Express', 'PostgreSQL', 'REST API', 'Docker', 'Git'], project: 'Thiết kế hệ thống REST API đặt lịch phòng học tích hợp xác thực phiên và kiểm thử tự động.' },
+  { role: 'Data Analyst Intern', major: 'Phân tích dữ liệu', industry: 'Tài chính - Ngân hàng', skills: ['SQL', 'Python', 'Excel', 'Power BI', 'Phân tích dữ liệu'], project: 'Làm sạch 50.000 dòng dữ liệu giao dịch giả lập và thiết kế dashboard theo dõi KPI tuần.' },
+  { role: 'UI/UX Product Design Intern', major: 'Thiết kế', industry: 'Thiết kế', skills: ['Figma', 'UX Research', 'HTML', 'CSS', 'Giao tiếp'], project: 'Nghiên cứu hành vi người dùng và xây dựng design system 24 component trên Figma.' },
+  { role: 'AI/ML Engineer Intern', major: 'Trí tuệ nhân tạo', industry: 'Công nghệ thông tin', skills: ['Python', 'Machine Learning', 'SQL', 'Statistics', 'Git'], project: 'Thực nghiệm phân loại phản hồi tiếng Việt và đối sánh độ chính xác với baseline TF-IDF.' },
+  { role: 'QA Automation Intern', major: 'Kỹ thuật phần mềm', industry: 'Công nghệ thông tin', skills: ['JavaScript', 'Playwright', 'SQL', 'Git', 'REST API'], project: 'Viết bộ kiểm thử tích hợp tự động cho luồng đăng nhập, giỏ hàng và thanh toán.' },
+  { role: 'Java Backend Intern', major: 'Khoa học máy tính', industry: 'Công nghệ thông tin', skills: ['Java', 'Spring Boot', 'MySQL', 'REST API', 'Git'], project: 'Phát triển phân hệ quản lý kho và đơn hàng sử dụng Spring Boot và MySQL.' },
+  { role: 'Mobile Flutter Intern', major: 'Công nghệ thông tin', industry: 'Công nghệ thông tin', skills: ['Flutter', 'Kotlin', 'Android', 'Firebase', 'REST API'], project: 'Xây dựng ứng dụng theo dõi lịch học đa nền tảng đồng bộ thông báo qua Firebase.' },
+  { role: 'Digital Marketing Intern', major: 'Marketing', industry: 'Marketing', skills: ['SEO', 'Excel', 'Photoshop', 'Market Research', 'Giao tiếp'], project: 'Triển khai kế hoạch nội dung SEO cho dự án sinh viên, tăng lượng truy cập tự nhiên.' },
+  { role: 'Business Analyst Intern', major: 'Hệ thống thông tin quản lý', industry: 'Kinh doanh', skills: ['SQL', 'Excel', 'Market Research', 'English', 'Giao tiếp'], project: 'Đặc tả tài liệu SRS, sơ đồ quy trình nghiệp vụ và wireframe cho hệ thống quản lý CLB.' }
+];
+const extraSchools = [
+  'Đại học Bách khoa Hà Nội', 'Đại học Công nghệ - ĐHQGHN', 'Đại học Kinh tế Quốc dân',
+  'Đại học Bách khoa TP.HCM', 'Đại học FPT', 'Đại học Khoa học Tự nhiên TP.HCM',
+  'Đại học Đà Nẵng', 'Đại học Cần Thơ', 'Đại học Ngoại thương', 'Đại học Thương mại'
+];
+const extraLocations = ['Hà Nội', 'TP. Hồ Chí Minh', 'Đà Nẵng', 'Cần Thơ', 'Hà Nội', 'TP. Hồ Chí Minh'];
+for (let idx = 16; idx <= 105; idx++) {
+  const track = extraTracks[(idx - 16) % extraTracks.length];
+  const name = `${lastNames[idx % lastNames.length]} ${middleNames[(idx * 3) % middleNames.length]} ${firstNames[(idx * 5) % firstNames.length]}`;
+  students.push({
+    name,
+    email: `student${String(idx).padStart(2, '0')}@example.test`,
+    school: extraSchools[idx % extraSchools.length],
+    major: track.major,
+    industry: track.industry,
+    year: String(2026 + (idx % 3)),
+    gpa: (3.05 + ((idx * 7) % 85) / 100).toFixed(2),
+    location: extraLocations[idx % extraLocations.length],
+    skills: track.skills,
+    role: track.role,
+    project: track.project,
+    visibility: idx % 5 === 0 ? 'private' : 'public',
+    withPdfCv: false
+  });
+}
+
+const extraJobTemplates = [
+  ['Frontend TypeScript Developer', 'Thực tập', 'Intern', 'Kết hợp', 4500000, 7500000, ['TypeScript', 'React', 'HTML', 'CSS']],
+  ['Full-stack JavaScript Fresher', 'Toàn thời gian', 'Fresher', 'Kết hợp', 12000000, 18000000, ['React', 'Node.js', 'PostgreSQL', 'Git']],
+  ['QA/QC Tester Intern', 'Thực tập', 'Intern', 'Tại văn phòng', 3500000, 6000000, ['Playwright', 'SQL', 'REST API', 'Git']],
+  ['DevOps & Cloud Intern', 'Thực tập', 'Intern', 'Từ xa', 4500000, 8000000, ['Linux', 'Docker', 'AWS', 'Git']],
+  ['Product Business Analyst', 'Toàn thời gian', 'Fresher', 'Kết hợp', 11000000, 17000000, ['SQL', 'Excel', 'Market Research', 'English']],
+  ['Mobile Flutter Developer', 'Toàn thời gian', 'Fresher', 'Từ xa', 12000000, 19000000, ['Flutter', 'Firebase', 'REST API', 'Git']],
+  ['SEO & Content Growth Intern', 'Thực tập', 'Intern', 'Kết hợp', 3500000, 6000000, ['SEO', 'Market Research', 'Excel', 'Giao tiếp']],
+  ['Data Engineering Intern', 'Thực tập', 'Intern', 'Tại văn phòng', 5000000, 8000000, ['Python', 'SQL', 'PostgreSQL', 'Docker']]
+];
+
+function slugify(value) {
+  return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 80);
+}
+
 function main() {
-  if (!fs.existsSync(dbFile)) throw new Error(`Không tìm thấy database: ${dbFile}`);
-  const db = JSON.parse(fs.readFileSync(dbFile, 'utf8'));
+  fs.mkdirSync(dataDir, { recursive: true });
+  const db = fs.existsSync(dbFile)
+    ? JSON.parse(fs.readFileSync(dbFile, 'utf8'))
+    : { users: [], sessions: [], consents: [], audit: [], companies: [], jobs: [], resumes: [] };
   for (const key of ['users', 'companies', 'jobs', 'resumes', 'consents']) if (!Array.isArray(db[key])) db[key] = [];
   fs.mkdirSync(cvDir, { recursive: true });
   let addedUsers = 0, addedCompanies = 0, addedJobs = 0, addedCvs = 0;
@@ -84,17 +142,18 @@ function main() {
     let user = db.users.find(u => u.email === sample.email);
     if (!user) {
       user = { id: crypto.randomUUID(), email: sample.email, name: sample.name, role: 'student', passwordHash: hashPassword(password), verified: true, demoSeed: seedTag,
-        profile: { fullName: sample.name, phone: `09000000${String(i + 1).padStart(2, '0')}`, school: sample.school, major: sample.major, gradYear: sample.year, location: sample.location, bio: `Sinh viên định hướng ${sample.role}, đang tìm cơ hội phát triển qua dự án thực tế.`, desiredRoles: [sample.role], jobTypes: ['Thực tập', 'Toàn thời gian'], skills: sample.skills, experiences: [], projects: [{ name: `Dự án ${sample.role}`, description: sample.project, technologies: sample.skills }], languages: [{ name: 'Tiếng Việt', level: 'Bản ngữ' }, { name: 'Tiếng Anh', level: 'Trung cấp' }], visibility: 'public', education: [{ school: sample.school, major: sample.major, gradYear: sample.year }], certifications: [], activities: [], externalLinks: [], onboardingCompleted: true, updatedAt: iso(0) }, createdAt: iso(-2), demoSeed: seedTag };
+        profile: { fullName: sample.name, phone: `090${String(i + 1).padStart(7, '0')}`, industry: sample.industry || 'Công nghệ thông tin', school: sample.school, major: sample.major, gradYear: sample.year, gpa: sample.gpa || '3.45', location: sample.location, bio: `Sinh viên định hướng ${sample.role}, chủ động rèn luyện kỹ năng qua dự án thực tế và sẵn sàng học hỏi.`, desiredRoles: [sample.role], jobTypes: ['Thực tập', 'Toàn thời gian'], skills: sample.skills, experiences: [`Thực tập / Đồ án ${sample.role} tại ${sample.school}`], projects: [`Dự án ${sample.role}: ${sample.project}`], languages: ['Tiếng Việt — Bản ngữ', 'Tiếng Anh — Trung cấp (TOEIC 650+)'], visibility: sample.visibility || 'public', education: [`${sample.school} — ${sample.major} (Tốt nghiệp ${sample.year})`], certifications: [], activities: [], externalLinks: [], onboardingCompleted: true, updatedAt: iso(0) }, createdAt: iso(-2) };
       db.users.push(user); db.consents.push({ id: crypto.randomUUID(), userId: user.id, purpose: 'account_profile', granted: true, version: '1.0', at: iso(0), demoSeed: seedTag }); addedUsers++;
     }
     studentUsers.push({ user, sample, i });
   }
+  const seededCompanies = [];
   for (const [i, sample] of employers.entries()) {
     const employerEmail = `employer${String(i + 1).padStart(2, '0')}@example.test`;
     let user = db.users.find(u => u.email === employerEmail || u.email === `employer0${i + 1}@example.test`);
     if (user && user.email !== employerEmail) user.email = employerEmail;
     if (!user) {
-      user = { id: crypto.randomUUID(), email: employerEmail, name: sample.name, role: 'employer', passwordHash: hashPassword(password), verified: true, demoSeed: seedTag, profile: { fullName: sample.name, phone: `09100000${String(i + 1).padStart(2, '0')}`, location: sample.location, bio: `Đại diện tuyển dụng tại ${sample.name}.` }, createdAt: iso(-2), demoSeed: seedTag };
+      user = { id: crypto.randomUUID(), email: employerEmail, name: sample.name, role: 'employer', passwordHash: hashPassword(password), verified: true, demoSeed: seedTag, profile: { fullName: sample.name, phone: `09100000${String(i + 1).padStart(2, '0')}`, location: sample.location, bio: `Đại diện tuyển dụng tại ${sample.name}.` }, createdAt: iso(-2) };
       db.users.push(user); addedUsers++;
     }
     let company = db.companies.find(c => c.slug === sample.slug || c.ownerId === user.id);
@@ -102,11 +161,36 @@ function main() {
       company = { id: crypto.randomUUID(), ownerId: user.id, name: sample.name, slug: sample.slug, website: 'https://example.test', description: `${sample.name} là doanh nghiệp mẫu trong lĩnh vực ${sample.industry}, tạo dữ liệu demo cho sinh viên tìm hiểu cơ hội nghề nghiệp.`, industry: sample.industry, location: sample.location, size: sample.size, branches: [sample.location], culture: 'Cởi mở, học hỏi và hợp tác.', benefits: ['Đào tạo chuyên môn', 'Môi trường thân thiện'], socials: [], mediaUrls: [], verificationStatus: 'verified', updatedAt: iso(0), createdAt: iso(-2), demoSeed: seedTag };
       db.companies.push(company); addedCompanies++;
     }
-    if (!db.jobs.some(j => j.demoSeed === seedTag && j.companyId === company.id)) {
+    seededCompanies.push({ company, user, sample });
+    if (!db.jobs.some(j => j.demoSeed === seedTag && j.companyId === company.id && j.title === sample.title)) {
       const publishedAt = iso(-i);
-      db.jobs.push({ id: crypto.randomUUID(), ownerId: user.id, companyId: company.id, title: sample.title, description: sample.description, requirements: sample.requirements, benefits: sample.benefits, recruitmentProcess: 'Nộp hồ sơ → Phỏng vấn chuyên môn → Trao đổi kết quả.', industry: sample.industry, location: sample.location, type: sample.type, level: sample.level, experience: sample.experience, target: sample.target, headcount: sample.headcount, workMode: sample.workMode, salaryMin: sample.salaryMin, salaryMax: sample.salaryMax, skillCriteria: sample.skills, skills: sample.skills, criteriaWeights: { skills: 60, education: 15, experience: 15, languages: 5, projects: 5 }, languages: ['Tiếng Việt'], status: 'published', publishedAt, expiresAt: iso(60), createdAt: publishedAt, updatedAt: iso(0), demoSeed: seedTag });
+      db.jobs.push({ id: crypto.randomUUID(), ownerId: user.id, companyId: company.id, slug: slugify(`${sample.title}-${company.name}`), title: sample.title, description: sample.description, requirements: sample.requirements, benefits: sample.benefits, recruitmentProcess: 'Nộp hồ sơ → Phỏng vấn chuyên môn → Trao đổi kết quả.', industry: sample.industry, location: sample.location, type: sample.type, level: sample.level, experience: sample.experience, target: sample.target, headcount: sample.headcount, workMode: sample.workMode, salaryMin: sample.salaryMin, salaryMax: sample.salaryMax, skillCriteria: sample.skills.map((skill, idx) => ({ skill, importance: idx < 2 ? 'required' : 'preferred', weight: idx < 2 ? 30 : 20 })), skills: sample.skills, criteriaWeights: { skills: 60, education: 15, experience: 15, languages: 5, projects: 5 }, languages: ['Tiếng Việt'], status: 'published', publishedAt, expiresAt: iso(60), createdAt: publishedAt, updatedAt: iso(0), demoSeed: seedTag });
       addedJobs++;
     }
+  }
+  let jobCursor = 0;
+  while (db.jobs.filter(j => j.status === 'published').length < 52 && jobCursor < 60) {
+    const { company, user, sample } = seededCompanies[jobCursor % seededCompanies.length];
+    const tpl = extraJobTemplates[jobCursor % extraJobTemplates.length];
+    const [baseTitle, type, level, workMode, salaryMin, salaryMax, skills] = tpl;
+    const title = `${baseTitle} — Đợt ${(Math.floor(jobCursor / extraJobTemplates.length) + 1)}`;
+    jobCursor++;
+    if (db.jobs.some(j => j.companyId === company.id && j.title === title)) continue;
+    const publishedAt = iso(-(jobCursor % 14));
+    db.jobs.push({
+      id: crypto.randomUUID(), ownerId: user.id, companyId: company.id, slug: slugify(`${title}-${company.name}`), title,
+      description: `Tham gia phát triển sản phẩm thực tế tại ${company.name}, phối hợp chặt chẽ cùng mentor kỹ thuật và nhóm sản phẩm.`,
+      requirements: `Nắm vững nền tảng ${skills.slice(0, 2).join(', ')}; chủ động học hỏi và sử dụng Git trong làm việc nhóm.`,
+      benefits: 'Phụ cấp cạnh tranh, lộ trình đánh giá lên chính thức rõ ràng và hỗ trợ xác nhận thực tập.',
+      recruitmentProcess: 'Sàng lọc CV → Bài tập ngắn / Phỏng vấn kỹ thuật → Đề nghị nhận việc.',
+      industry: sample.industry, location: sample.location, type, level,
+      experience: level === 'Intern' ? 'Không yêu cầu kinh nghiệm' : '0–1 năm',
+      target: 'Sinh viên năm 3–4 hoặc mới tốt nghiệp', headcount: 2, workMode, salaryMin, salaryMax,
+      skillCriteria: skills.map((skill, idx) => ({ skill, importance: idx < 2 ? 'required' : 'preferred', weight: idx < 2 ? 30 : 20 })),
+      skills, criteriaWeights: { skills: 60, education: 15, experience: 15, languages: 5, projects: 5 },
+      languages: ['Tiếng Việt', 'Tiếng Anh đọc hiểu'], status: 'published', publishedAt, expiresAt: iso(60), createdAt: publishedAt, updatedAt: iso(0), demoSeed: seedTag
+    });
+    addedJobs++;
   }
   let admin = db.users.find(user => user.email === 'admin01@example.test');
   if (!admin) {
@@ -114,6 +198,7 @@ function main() {
     db.users.push(admin); db.consents.push({ id: crypto.randomUUID(), userId: admin.id, purpose: 'account_profile', granted: true, version: '1.0', at: iso(0), demoSeed: seedTag }); addedUsers++;
   }
   for (const { user, sample, i } of studentUsers) {
+    if (sample.withPdfCv === false) continue;
     if (db.resumes.some(cv => cv.userId === user.id && cv.demoSeed === seedTag)) continue;
     const lines = [`RESUME - ${sample.name}`, sample.email, `Location: ${sample.location}`, `Education: ${sample.school} - ${sample.major} (${sample.year})`, `Target role: ${sample.role}`, `Skills: ${sample.skills.join(', ')}`, `Project: ${sample.project}`, 'Experience: Student project and coursework', 'Language: Vietnamese (native), English (intermediate)'];
     const bytes = makePdf(lines); const storageName = `${crypto.randomUUID()}.pdf`;
@@ -124,11 +209,15 @@ function main() {
     addedCvs++;
   }
   const temp = `${dbFile}.${process.pid}.tmp`;
-  fs.writeFileSync(temp, `${JSON.stringify(db, null, 2)}\n`, { mode: 0o600 });
-  fs.renameSync(temp, dbFile);
+  const payload = `${JSON.stringify(db, null, 2)}\n`;
+  fs.writeFileSync(temp, payload, { mode: 0o600 });
+  try { fs.renameSync(temp, dbFile); } catch { fs.writeFileSync(dbFile, payload, { mode: 0o600 }); try { fs.unlinkSync(temp); } catch {} }
+  const totalStudents = db.users.filter(u => u.role === 'student' && !u.deletedAt).length;
+  const totalJobs = db.jobs.filter(j => j.status === 'published').length;
   console.log(`Đã thêm ${addedUsers} tài khoản, ${addedCompanies} doanh nghiệp, ${addedJobs} tin tuyển dụng và ${addedCvs} CV mẫu.`);
+  console.log(`Tổng cộng hiện có: ${totalStudents} hồ sơ sinh viên (yêu cầu >= 100) và ${totalJobs} tin đang đăng (yêu cầu >= 50).`);
   console.log(`Tài khoản demo đều dùng mật khẩu: ${password}`);
-  console.log('Sinh viên: student01@example.test đến student15@example.test; nhà tuyển dụng: employer01@example.test đến employer15@example.test.');
+  console.log('Sinh viên: student01@example.test đến student105@example.test; nhà tuyển dụng: employer01@example.test đến employer15@example.test; admin: admin01@example.test.');
 }
 
 main();
