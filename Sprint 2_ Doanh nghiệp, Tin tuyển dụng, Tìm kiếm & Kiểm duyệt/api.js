@@ -15,7 +15,44 @@ const jobTypes = ['Thực tập', 'Toàn thời gian', 'Bán thời gian', 'Free
 const workModes = ['Tại văn phòng', 'Kết hợp', 'Từ xa'];
 const skillImportance = ['required', 'preferred'];
 const normalizeSearch = value => text(value, 200).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('vi').replace(/đ/g, 'd').replace(/[^a-z0-9]+/g, ' ').trim();
-const synonyms = new Map([['developer', ['developer', 'dev', 'lap trinh vien', 'programmer']], ['dev', ['developer', 'dev', 'lap trinh vien', 'programmer']], ['marketing', ['marketing', 'tiep thi']], ['designer', ['designer', 'thiet ke']], ['data', ['data', 'du lieu']]]);
+const synonyms = new Map([
+  ['developer', ['developer', 'dev', 'engineer', 'lap trinh', 'programmer']],
+  ['dev', ['developer', 'dev', 'engineer', 'lap trinh', 'programmer']],
+  ['marketing', ['marketing', 'tiep thi', 'seo', 'content']],
+  ['designer', ['designer', 'design', 'thiet ke', 'ux', 'ui']],
+  ['data', ['data', 'du lieu', 'analyst', 'bi']],
+  ['qa', ['qa', 'qc', 'tester', 'kiem thu', 'playwright']],
+  ['intern', ['intern', 'thuc tap']]
+]);
+const phraseSynonyms = [
+  ['lap trinh vien', ['developer', 'engineer', 'dev', 'lap trinh']],
+  ['lap trinh', ['developer', 'engineer', 'dev', 'software', 'frontend', 'backend']],
+  ['thiet ke', ['designer', 'design', 'ux', 'ui', 'graphic', 'thiet ke']],
+  ['du lieu', ['data', 'analyst', 'bi', 'du lieu']],
+  ['kiem thu', ['qa', 'qc', 'tester', 'testing', 'playwright', 'kiem thu']],
+  ['bao mat', ['security', 'cybersecurity', 'soc', 'an toan thong tin', 'bao mat']],
+  ['tri tue nhan tao', ['ai', 'machine learning', 'ml', 'tri tue nhan tao']],
+  ['hoc may', ['machine learning', 'ai', 'ml', 'hoc may']],
+  ['tiep thi', ['marketing', 'seo', 'content', 'tiep thi']],
+  ['di dong', ['mobile', 'android', 'flutter', 'kotlin', 'di dong']],
+  ['thuc tap sinh', ['intern', 'thuc tap']],
+  ['thuc tap', ['intern', 'thuc tap']]
+];
+function matchesQuery(q, haystack) {
+  if (!q) return true;
+  let remaining = q;
+  for (const [phrase, alts] of phraseSynonyms) {
+    if (remaining.includes(phrase)) {
+      if (!alts.some(alt => haystack.includes(alt))) return false;
+      remaining = remaining.split(phrase).join(' ').trim();
+    }
+  }
+  const tokens = remaining.split(' ').filter(Boolean);
+  return tokens.every(token => {
+    const choices = synonyms.get(token) || [token];
+    return choices.some(choice => fuzzyTokenMatch(choice, haystack));
+  });
+}
 function fuzzyTokenMatch(token, haystack) {
   if (haystack.includes(token)) return true;
   if (token.length < 5) return false;
@@ -86,11 +123,8 @@ module.exports = async function sprint2Api(req, res, url, user, { db, save, audi
     const tokens = q.split(' ').filter(Boolean);
     jobs = jobs.filter(job => {
       const company = companiesById.get(job.companyId);
-      const haystack = normalizeSearch([job.title, job.description, job.industry, ...(job.skills || []).map(item => item.skill || item), company?.name].join(' '));
-      const queryMatches = tokens.every(token => {
-        const choices = synonyms.get(token) || [token];
-        return choices.some(choice => fuzzyTokenMatch(choice, haystack));
-      });
+      const haystack = normalizeSearch([job.title, job.description, job.requirements, job.industry, job.type, job.level, job.location, job.workMode, ...(job.skills || []).map(item => item.skill || item), company?.name].join(' '));
+      const queryMatches = matchesQuery(q, haystack);
       const skills = (job.skills || []).map(item => normalizeSearch(item.skill || item));
       const nowMinusDays = Date.now() - postedWithin * 86_400_000;
       const experience = normalizeSearch(url.searchParams.get('experience'));

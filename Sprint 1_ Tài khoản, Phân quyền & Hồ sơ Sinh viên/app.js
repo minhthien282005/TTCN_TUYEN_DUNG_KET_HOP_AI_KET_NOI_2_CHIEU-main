@@ -37,7 +37,7 @@ function postLoginDestination(user, requestedPath) {
   const allowedByRole = {
     student: common || ['/apply.html', '/cv.html', '/applications.html', '/my-jobs.html', '/network.html', '/interviews.html', '/sprint7/interviews.html', '/coach.html', '/sprint8/coach.html', '/privacy.html', '/sprint9/privacy.html', '/recommendations.html', '/sprint10/recommendations.html'].includes(path),
     employer: common || ['/employer.html', '/employer-profile.html', '/ats.html', '/network.html', '/interviews.html', '/sprint7/interviews.html', '/privacy.html', '/sprint9/privacy.html', '/recommendations.html', '/sprint10/recommendations.html'].includes(path),
-    admin: path === '/' || path === '/index.html' || ['/moderation.html', '/admin.html', '/sprint9/admin.html', '/privacy.html', '/sprint9/privacy.html', '/quality.html', '/sprint10/quality.html'].includes(path)
+    admin: path === '/' || path === '/index.html' || ['/moderation.html', '/admin.html', '/sprint9/admin.html', '/privacy.html', '/sprint9/privacy.html', '/quality.html', '/sprint10/quality.html', '/notifications.html'].includes(path)
   };
   if (allowedByRole[user?.role]) return requestedPath;
   return ({ student: '/jobs.html', employer: '/employer.html', admin: '/moderation.html' })[user?.role] || '/';
@@ -94,9 +94,22 @@ function verificationResendForm(email) {
   return `<form id="resend-verification-form"><input type="hidden" name="email" value="${escapeHtml(email)}"><button class="auth-tab">Gửi lại email xác minh</button></form>`;
 }
 
+function formatItemLine(item) {
+  if (typeof item === 'string') return item;
+  if (!item || typeof item !== 'object') return '';
+  return [item.school || item.name || item.title, item.major || item.level || item.description, item.gradYear ? `(${item.gradYear})` : ''].filter(Boolean).join(' — ');
+}
+
 function openDashboard(user) {
   if (!user || user.role !== 'student') {
-    setContent(`<div class="dashboard-head"><div><h2 id="modal-title">Tài khoản của bạn</h2><span class="dashboard-role">${user?.role === 'employer' ? 'Nhà tuyển dụng' : 'Tài khoản'}</span></div><button class="auth-tab" id="logout-button">Đăng xuất</button></div><div class="form-success">${user?.role === 'employer' ? 'Tài khoản nhà tuyển dụng đã sẵn sàng.' : 'Tài khoản đã sẵn sàng.'}</div>${user?.role === 'employer' ? '<a class="auth-tab" href="/employer.html#job-form">Đăng tin tuyển dụng ↗</a><a class="auth-tab" href="/employer-profile.html">Hồ sơ doanh nghiệp</a>' : ''}<label class="field"><span>Email đã xác minh</span><input value="${escapeHtml(user?.email || '')}" disabled></label><form id="change-email-form"><label class="field"><span>Email mới</span><input type="email" name="email" required maxlength="254" placeholder="email-moi@example.com"></label><label class="field"><span>Xác nhận bằng mật khẩu</span><input type="password" name="password" required autocomplete="current-password"></label><div id="email-change-result"></div><button class="auth-tab">Đổi email</button></form><form id="change-password-form"><label class="field"><span>Mật khẩu hiện tại</span><input type="password" name="currentPassword" required autocomplete="current-password"></label><label class="field"><span>Mật khẩu mới</span><input type="password" name="password" required minlength="8" maxlength="128" autocomplete="new-password"></label><div id="password-change-result"></div><button class="auth-tab">Đổi mật khẩu</button></form><button class="auth-tab danger-button" id="delete-account-button" type="button">Xóa tài khoản</button>`);
+    const roleLabel = user?.role === 'employer' ? 'Nhà tuyển dụng' : user?.role === 'admin' ? 'Quản trị viên' : 'Tài khoản';
+    const roleBanner = user?.role === 'employer' ? 'Tài khoản nhà tuyển dụng đã sẵn sàng.' : user?.role === 'admin' ? 'Tài khoản quản trị viên đã sẵn sàng.' : 'Tài khoản đã sẵn sàng.';
+    const roleLinks = user?.role === 'employer'
+      ? '<div class="onboarding-actions"><a class="auth-tab" href="/employer.html">Đăng tin &amp; quản lý ↗</a><a class="auth-tab" href="/ats.html">Bảng ATS Kanban</a><a class="auth-tab" href="/employer-profile.html">Hồ sơ doanh nghiệp</a></div>'
+      : user?.role === 'admin'
+        ? '<div class="onboarding-actions"><a class="auth-tab" href="/moderation.html">Quản trị &amp; kiểm duyệt ↗</a><a class="auth-tab" href="/admin.html">An toàn &amp; danh mục</a><a class="auth-tab" href="/quality.html">Chất lượng AI</a></div>'
+        : '';
+    setContent(`<div class="dashboard-head"><div><h2 id="modal-title">Tài khoản của bạn</h2><span class="dashboard-role">${roleLabel}</span></div><button class="auth-tab" id="logout-button">Đăng xuất</button></div><div class="form-success">${roleBanner}</div>${roleLinks}<label class="field"><span>Email đã xác minh</span><input value="${escapeHtml(user?.email || '')}" disabled></label><form id="change-email-form"><label class="field"><span>Email mới</span><input type="email" name="email" required maxlength="254" placeholder="email-moi@example.com"></label><label class="field"><span>Xác nhận bằng mật khẩu</span><input type="password" name="password" required autocomplete="current-password"></label><div id="email-change-result"></div><button class="auth-tab">Đổi email</button></form><form id="change-password-form"><label class="field"><span>Mật khẩu hiện tại</span><input type="password" name="currentPassword" required autocomplete="current-password"></label><label class="field"><span>Mật khẩu mới</span><input type="password" name="password" required minlength="8" maxlength="128" autocomplete="new-password"></label><div id="password-change-result"></div><button class="auth-tab">Đổi mật khẩu</button></form><button class="auth-tab danger-button" id="delete-account-button" type="button">Xóa tài khoản</button>`);
     return;
   }
   profileView(user.profile || {});
@@ -137,10 +150,10 @@ function profileView(profile = {}, message = '') {
     <fieldset class="field"><legend>Giờ khả dụng</legend><label><input type="checkbox" name="availableWorkHours" value="morning" ${(profile.availableWorkHours || []).includes('morning') ? 'checked' : ''}> Sáng</label> <label><input type="checkbox" name="availableWorkHours" value="afternoon" ${(profile.availableWorkHours || []).includes('afternoon') ? 'checked' : ''}> Chiều</label></fieldset>
     <fieldset class="field span-two"><legend>Hình thức có thể làm</legend>${['remote', 'hybrid', 'onsite'].map(mode => `<label><input type="checkbox" name="preferredWorkModes" value="${mode}" ${(profile.preferredWorkModes || []).includes(mode) ? 'checked' : ''}> ${{ remote: 'Remote', hybrid: 'Hybrid', onsite: 'Onsite' }[mode]}</label> `).join('')}</fieldset>
     </div></details><details class="profile-section"><summary>Năng lực và kinh nghiệm</summary><div class="profile-form-grid">
-    <label class="field span-two"><span>Học vấn (mỗi dòng một chương trình)</span><textarea name="education" placeholder="Chương trình · Trường · Thời gian">${escapeHtml((profile.education || []).join('\n'))}</textarea></label>
-    <label class="field"><span>Kinh nghiệm</span><textarea name="experiences" placeholder="Mỗi dòng một kinh nghiệm">${escapeHtml((profile.experiences || []).join('\n'))}</textarea></label>
-    <label class="field"><span>Dự án</span><textarea name="projects" placeholder="Mỗi dòng một dự án">${escapeHtml((profile.projects || []).join('\n'))}</textarea></label>
-    <label class="field span-two"><span>Ngoại ngữ</span><input name="languages" value="${escapeHtml((profile.languages || []).join(', '))}" placeholder="Tiếng Anh, Tiếng Nhật"></label>
+    <label class="field span-two"><span>Học vấn (mỗi dòng một chương trình)</span><textarea name="education" placeholder="Chương trình · Trường · Thời gian">${escapeHtml((profile.education || []).map(formatItemLine).filter(Boolean).join('\n'))}</textarea></label>
+    <label class="field"><span>Kinh nghiệm</span><textarea name="experiences" placeholder="Mỗi dòng một kinh nghiệm">${escapeHtml((profile.experiences || []).map(formatItemLine).filter(Boolean).join('\n'))}</textarea></label>
+    <label class="field"><span>Dự án</span><textarea name="projects" placeholder="Mỗi dòng một dự án">${escapeHtml((profile.projects || []).map(formatItemLine).filter(Boolean).join('\n'))}</textarea></label>
+    <label class="field span-two"><span>Ngoại ngữ</span><input name="languages" value="${escapeHtml((profile.languages || []).map(formatItemLine).filter(Boolean).join(', '))}" placeholder="Tiếng Anh, Tiếng Nhật"></label>
     <label class="field"><span>GitHub</span><input name="githubUrl" type="url" inputmode="url" value="${escapeHtml(profile.portfolioLinks?.github || '')}" placeholder="https://github.com/ten-ban"></label>
     <label class="field"><span>Behance / Figma</span><input name="designUrl" type="url" inputmode="url" value="${escapeHtml(profile.portfolioLinks?.design || '')}" placeholder="https://www.behance.net/... hoặc https://www.figma.com/..."></label>
     <label class="field span-two"><span>Dự án đã triển khai</span><input name="projectUrl" type="url" inputmode="url" value="${escapeHtml(profile.portfolioLinks?.project || '')}" placeholder="https://ten-du-an.com"></label>

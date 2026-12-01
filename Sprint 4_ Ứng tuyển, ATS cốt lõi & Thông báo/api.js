@@ -132,7 +132,7 @@ module.exports = {
         const answer = inputAnswers.find(item => item.questionId === question.id); const value = text(answer?.value, 1000);
         if (question.required && !value) return respond(res, 400, { error: `Vui lòng trả lời câu hỏi: ${question.prompt}` });
         if (value && question.type === 'single_choice' && !(question.options || []).some(option => normalize(option) === normalize(value))) return respond(res, 400, { error: 'Câu trả lời không nằm trong danh sách lựa chọn.' });
-        if (value && question.type === 'boolean' && !['có', 'không', 'yes', 'no'].includes(normalize(value))) return respond(res, 400, { error: 'Câu trả lời Có/Không không hợp lệ.' });
+        if (value && question.type === 'boolean' && !['co', 'khong', 'yes', 'no', 'true', 'false'].includes(normalize(value))) return respond(res, 400, { error: 'Câu trả lời Có/Không không hợp lệ.' });
         if (question.knockout && value && normalize(value) !== normalize(question.correctAnswer)) knockout = true;
         answers.push({ questionId: question.id, prompt: question.prompt, value });
       }

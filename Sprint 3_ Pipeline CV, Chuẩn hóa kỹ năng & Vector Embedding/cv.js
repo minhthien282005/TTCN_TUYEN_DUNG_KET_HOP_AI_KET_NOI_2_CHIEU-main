@@ -83,7 +83,7 @@
     const confidence = Math.round((field?.confidence || 0) * 100);
     const low = confidence < 70;
     let value = field?.value ?? '';
-    if (Array.isArray(value)) value = value.join('\n');
+    if (Array.isArray(value)) value = value.map(item => typeof item === 'string' ? item : [item?.school || item?.title || item?.name, item?.major || item?.description, item?.gradYear ? `(${item.gradYear})` : ''].filter(Boolean).join(' — ')).filter(Boolean).join('\n');
     return `<div class="s3-field${low ? ' low-confidence' : ''}"><label>${previewOnly ? '' : `<input type="checkbox" name="confirmFields" value="${name}" ${value ? 'checked' : ''}>`}<span>${escapeHtml(title)}</span></label><p class="s3-confidence${low ? ' low' : ''}">${previewOnly ? 'Thông tin tham khảo · không cập nhật tài khoản' : `Độ tin cậy ${confidence}% · ${escapeHtml(field?.source || 'Ước lượng')}`}</p>${type === 'input' ? `<input ${previewOnly ? 'disabled' : ''} type="text" name="${name}" value="${escapeHtml(value)}" maxlength="${name === 'fullName' ? 100 : 20}">` : `<textarea ${previewOnly ? 'disabled' : ''} name="${name}" rows="${name === 'skills' ? 3 : 4}">${escapeHtml(value)}</textarea>`}</div>`;
   }
 
