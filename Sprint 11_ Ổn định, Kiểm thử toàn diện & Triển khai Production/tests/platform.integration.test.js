@@ -165,11 +165,24 @@ test('Sprint 5–11 end-to-end flows: CSRF, clean URLs, matching, blocking, mutu
   const studentCookie = await login(student);
   const student2Cookie = await login(student2);
 
-  await t.test('clean Sprint 7–10 URLs and CSRF cross-origin protection', async () => {
-    for (const page of ['/interviews.html', '/coach.html', '/admin.html', '/privacy.html', '/recommendations.html', '/quality.html']) {
-      const res = await call(page);
-      assert.equal(res.status, 200, `${page} must return 200`);
-    }
+  await t.test('clean Sprint 7–10 URLs, protected route login redirect, browser-bound session isolation, and CSRF protection', async () => {
+    // Unauthenticated navigation to protected pages redirects 302 to login screen
+    const unauthPage = await fetch(`${baseUrl}/employer.html`, { redirect: 'manual' });
+    assert.equal(unauthPage.status, 302);
+    assert.match(unauthPage.headers.get('location') || '', /^\/\?open=login&next=%2Femployer\.html/);
+
+    // Authenticated navigation with right role serves 200
+    assert.equal((await call('/interviews.html', { cookie: studentCookie })).status, 200);
+    assert.equal((await call('/coach.html', { cookie: studentCookie })).status, 200);
+    assert.equal((await call('/recommendations.html', { cookie: studentCookie })).status, 200);
+    assert.equal((await call('/privacy.html', { cookie: studentCookie })).status, 200);
+    assert.equal((await call('/admin.html', { cookie: adminCookie })).status, 200);
+    assert.equal((await call('/quality.html', { cookie: adminCookie })).status, 200);
+
+    // Session cookie from one browser (User-Agent) is rejected on another browser
+    const crossBrowserMe = await call('/api/me', { cookie: studentCookie, headers: { 'User-Agent': 'Mozilla/5.0 DifferentBrowser/1.0' } });
+    assert.equal(crossBrowserMe.data.user, null);
+
     const csrfBlocked = await call('/api/logout', { method: 'POST', cookie: studentCookie, body: {}, headers: { Origin: 'https://evil.example.com' } });
     assert.equal(csrfBlocked.status, 403);
   });

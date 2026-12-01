@@ -7,8 +7,25 @@ let authReturnPath = '';
 let toastTimer;
 let focusBeforeModal = null;
 
+const SESSION_BIND_KEY = 'kn_session_bind';
+
+function bindBrowserSession(user, sessionId) {
+  try {
+    if (user?.id && sessionId) localStorage.setItem(SESSION_BIND_KEY, `${user.id}:${sessionId}`);
+    else localStorage.removeItem(SESSION_BIND_KEY);
+  } catch {}
+}
+function clearBrowserSession() {
+  try { localStorage.removeItem(SESSION_BIND_KEY); } catch {}
+}
+function isBrowserSessionBound(user, sessionId) {
+  if (!user?.id || !sessionId) return false;
+  try { return localStorage.getItem(SESSION_BIND_KEY) === `${user.id}:${sessionId}`; }
+  catch { return false; }
+}
+
 async function request(path, options = {}) {
-  const response = await fetch(path, { credentials: 'same-origin', headers: { 'Content-Type': 'application/json', ...(options.headers || {}) }, ...options });
+  const response = await fetch(path, { credentials: 'same-origin', cache: 'no-store', headers: { 'Content-Type': 'application/json', ...(options.headers || {}) }, ...options });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) { const error = new Error(data.error || 'Đã có lỗi xảy ra.'); error.status = response.status; throw error; }
   return data;
@@ -158,12 +175,12 @@ document.addEventListener('click', async event => {
   const skill = event.target.closest('[data-skill]');
   if (skill) { skill.classList.toggle('selected'); skill.setAttribute('aria-pressed', skill.classList.contains('selected')); return; }
   if (event.target.closest('#logout-button')) {
-    try { await request('/api/logout', { method: 'POST', body: '{}' }); currentUser = null; closeModal(); updateNav(); showToast('Bạn đã đăng xuất.'); }
+    try { await request('/api/logout', { method: 'POST', body: '{}' }); clearBrowserSession(); currentUser = null; closeModal(); updateNav(); showToast('Bạn đã đăng xuất.'); }
     catch (error) { showToast(error.message); }
   }
   if (event.target.closest('#delete-account-button')) {
     if (!window.confirm('Bạn muốn xóa tài khoản? Hồ sơ sẽ bị ẩn và phiên đăng nhập bị kết thúc.')) return;
-    try { await request('/api/account', { method: 'DELETE', body: JSON.stringify({ confirm: true }) }); currentUser = null; updateNav(); closeModal(); showToast('Tài khoản đã được xóa.'); }
+    try { await request('/api/account', { method: 'DELETE', body: JSON.stringify({ confirm: true }) }); clearBrowserSession(); currentUser = null; updateNav(); closeModal(); showToast('Tài khoản đã được xóa.'); }
     catch (error) { showToast(error.message); }
   }
   if (event.target.closest('#mobile-menu')) {
@@ -233,6 +250,7 @@ document.addEventListener('submit', async event => {
     try {
       const result = await request('/api/login', { method: 'POST', body: JSON.stringify(data) });
       currentUser = result.user;
+      bindBrowserSession(result.user, result.sessionId);
       updateNav();
       const destination = postLoginDestination(currentUser, authReturnPath);
       if (destination && !(currentUser.role === 'student' && destination === '/jobs.html' && !currentUser.profile?.onboardingCompleted)) {
@@ -295,12 +313,12 @@ document.addEventListener('submit', async event => {
   }
   if (event.target.id === 'change-email-form') {
     event.preventDefault(); const data = Object.fromEntries(new FormData(event.target));
-    try { const result = await request('/api/change-email', { method: 'POST', body: JSON.stringify(data) }); const localLink = result.devVerifyUrl ? `<br><a href="${escapeHtml(result.devVerifyUrl)}">Xác minh email mới (local)</a>` : '<br>Hãy kiểm tra hộp thư để xác minh email mới.'; document.querySelector('#email-change-result').innerHTML = `<div class="form-success">${escapeHtml(result.message)}${localLink}</div>`; currentUser = null; updateNav(); }
+    try { const result = await request('/api/change-email', { method: 'POST', body: JSON.stringify(data) }); clearBrowserSession(); const localLink = result.devVerifyUrl ? `<br><a href="${escapeHtml(result.devVerifyUrl)}">Xác minh email mới (local)</a>` : '<br>Hãy kiểm tra hộp thư để xác minh email mới.'; document.querySelector('#email-change-result').innerHTML = `<div class="form-success">${escapeHtml(result.message)}${localLink}</div>`; currentUser = null; updateNav(); }
     catch (error) { document.querySelector('#email-change-result').innerHTML = errorBox(error.message); }
   }
   if (event.target.id === 'change-password-form') {
     event.preventDefault(); const data = Object.fromEntries(new FormData(event.target));
-    try { await request('/api/change-password', { method: 'POST', body: JSON.stringify(data) }); currentUser = null; updateNav(); loginView(); showToast('Đã đổi mật khẩu. Vui lòng đăng nhập lại.'); }
+    try { await request('/api/change-password', { method: 'POST', body: JSON.stringify(data) }); clearBrowserSession(); currentUser = null; updateNav(); loginView(); showToast('Đã đổi mật khẩu. Vui lòng đăng nhập lại.'); }
     catch (error) { document.querySelector('#password-change-result').innerHTML = errorBox(error.message); }
   }
   if (submitButton?.isConnected) { submitButton.disabled = false; submitButton.innerHTML = originalButtonMarkup; }
@@ -322,7 +340,19 @@ function updateNav() {
 
 async function init() {
   try { categoryData = await request('/api/categories'); } catch { /* API is not available when opening the HTML directly. */ }
-  try { const result = await request('/api/me'); currentUser = result.user; updateNav(); } catch { /* signed out */ }
+  let unboundCookieCleared = false;
+  try {
+    const result = await request('/api/me');
+    if (result.user && !isBrowserSessionBound(result.user, result.sessionId)) {
+      await request('/api/logout', { method: 'POST', body: JSON.stringify({ localOnly: true }) }).catch(() => {});
+      clearBrowserSession();
+      currentUser = null;
+      unboundCookieCleared = true;
+    } else {
+      currentUser = result.user;
+    }
+    updateNav();
+  } catch { /* signed out */ }
   const verifyToken = new URLSearchParams(location.search).get('verify');
   if (verifyToken) {
     try { await request(`/api/verify?token=${encodeURIComponent(verifyToken)}`); history.replaceState({}, '', '/'); loginView(); showToast('Email đã xác minh. Bạn có thể đăng nhập.'); }
@@ -345,6 +375,8 @@ async function init() {
   } else if (openView === 'account') {
     history.replaceState({}, '', '/');
     if (currentUser) openDashboard(currentUser); else loginView();
+  } else if (unboundCookieCleared) {
+    loginView();
   }
 }
 init();

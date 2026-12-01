@@ -5,13 +5,25 @@
   if (!header) return;
   let renderedIdentity = '';
 
+  const SESSION_BIND_KEY = 'kn_session_bind';
+  function isBrowserSessionBound(user, sessionId) {
+    if (!user?.id || !sessionId) return false;
+    try { return localStorage.getItem(SESSION_BIND_KEY) === `${user.id}:${sessionId}`; }
+    catch { return false; }
+  }
+  function clearBrowserSession() {
+    try { localStorage.removeItem(SESSION_BIND_KEY); } catch {}
+  }
+
   function userIdentity(user) { return user ? `${user.id || user.email}:${user.role || ''}` : ''; }
   function allowedForRole(role, path) {
-    const common = path === '/' || path === '/index.html' || path === '/jobs.html' || path === '/job.html' || path.startsWith('/jobs/') || ['/matches.html', '/ai-tools.html', '/notifications.html'].includes(path);
-    if (role === 'student') return common || ['/apply.html', '/cv.html', '/applications.html', '/my-jobs.html', '/network.html', '/interviews.html', '/sprint7/interviews.html', '/coach.html', '/sprint8/coach.html', '/privacy.html', '/sprint9/privacy.html', '/recommendations.html', '/sprint10/recommendations.html'].includes(path);
-    if (role === 'employer') return common || ['/employer.html', '/employer-profile.html', '/ats.html', '/network.html', '/interviews.html', '/sprint7/interviews.html', '/privacy.html', '/sprint9/privacy.html', '/recommendations.html', '/sprint10/recommendations.html'].includes(path);
-    if (role === 'admin') return path === '/' || path === '/index.html' || ['/moderation.html', '/admin.html', '/sprint9/admin.html', '/privacy.html', '/sprint9/privacy.html', '/quality.html', '/sprint10/quality.html'].includes(path);
-    return common;
+    const publicPages = path === '/' || path === '/index.html' || path === '/jobs.html' || path === '/job.html' || path.startsWith('/jobs/');
+    if (!role) return publicPages;
+    const sharedAuth = publicPages || ['/matches.html', '/ai-tools.html', '/notifications.html', '/privacy.html', '/sprint9/privacy.html'].includes(path);
+    if (role === 'student') return sharedAuth || ['/apply.html', '/cv.html', '/applications.html', '/my-jobs.html', '/network.html', '/interviews.html', '/sprint7/interviews.html', '/coach.html', '/sprint8/coach.html', '/recommendations.html', '/sprint10/recommendations.html'].includes(path);
+    if (role === 'employer') return sharedAuth || ['/employer.html', '/employer-profile.html', '/ats.html', '/network.html', '/interviews.html', '/sprint7/interviews.html', '/recommendations.html', '/sprint10/recommendations.html'].includes(path);
+    if (role === 'admin') return path === '/' || path === '/index.html' || ['/moderation.html', '/admin.html', '/sprint9/admin.html', '/privacy.html', '/sprint9/privacy.html', '/quality.html', '/sprint10/quality.html', '/notifications.html'].includes(path);
+    return publicPages;
   }
   function roleHome(role) { return ({ student: '/jobs.html', employer: '/employer.html', admin: '/moderation.html' })[role] || '/'; }
 
@@ -166,24 +178,55 @@
     });
   };
 
+  function loginRedirectUrl() {
+    const next = `${pathname}${window.location.search}${window.location.hash}`;
+    return `/?${new URLSearchParams({ open: 'login', next })}`;
+  }
+
+  async function resolveVerifiedUser(data) {
+    let user = data?.user || null;
+    if (user && !isBrowserSessionBound(user, data?.sessionId)) {
+      await fetch('/api/logout', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ localOnly: true }) }).catch(() => {});
+      clearBrowserSession();
+      user = null;
+    }
+    return user;
+  }
+
   window.ketnoiUpdateSiteNav = renderNavigation;
   window.addEventListener('ketnoi:auth-changed', event => renderNavigation(event.detail?.user || null));
   renderNavigation(null);
-  fetch('/api/me', { credentials: 'same-origin', cache: 'no-store' })
-    .then(response => response.ok ? response.json() : null)
-    .then(data => renderNavigation(data?.user || null))
-    .catch(() => renderNavigation(null));
+  if (!onHome) {
+    fetch('/api/me', { credentials: 'same-origin', cache: 'no-store' })
+      .then(response => response.ok ? response.json() : null)
+      .then(async data => {
+        const user = await resolveVerifiedUser(data);
+        if (!user && !allowedForRole(null, pathname)) {
+          window.location.replace(loginRedirectUrl());
+          return;
+        }
+        if (user && !allowedForRole(user.role, pathname)) {
+          window.location.replace(roleHome(user.role));
+          return;
+        }
+        renderNavigation(user);
+      })
+      .catch(() => {
+        if (!allowedForRole(null, pathname)) window.location.replace(loginRedirectUrl());
+        else renderNavigation(null);
+      });
+  }
 
   window.addEventListener('pageshow', event => {
     if (!event.persisted) return;
     fetch('/api/me', { credentials: 'same-origin', cache: 'no-store' })
       .then(response => response.ok ? response.json() : null)
-      .then(data => {
-        const user = data?.user || null;
+      .then(async data => {
+        const user = await resolveVerifiedUser(data);
+        if (!user && !allowedForRole(null, pathname)) { window.location.replace(loginRedirectUrl()); return; }
+        if (user && !allowedForRole(user.role, pathname)) { window.location.replace(roleHome(user.role)); return; }
         if (userIdentity(user) === renderedIdentity) { renderNavigation(user); return; }
-        if (user && !allowedForRole(user.role, pathname)) window.location.replace(roleHome(user.role));
-        else if (!user && ['/employer-profile.html', '/ats.html', '/moderation.html'].includes(pathname)) window.location.replace('/');
-        else window.location.reload();
+        window.location.reload();
       })
       .catch(() => window.location.reload());
   });
@@ -259,7 +302,12 @@
     if (logout) {
       logout.disabled = true;
       fetch('/api/logout', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: '{}' })
-        .then(response => { if (!response.ok) throw new Error('Đăng xuất chưa thành công.'); window.location.reload(); })
+        .then(response => {
+          if (!response.ok) throw new Error('Đăng xuất chưa thành công.');
+          clearBrowserSession();
+          if (!allowedForRole(null, pathname)) window.location.assign('/?open=login');
+          else window.location.reload();
+        })
         .catch(() => { logout.disabled = false; });
       return;
     }

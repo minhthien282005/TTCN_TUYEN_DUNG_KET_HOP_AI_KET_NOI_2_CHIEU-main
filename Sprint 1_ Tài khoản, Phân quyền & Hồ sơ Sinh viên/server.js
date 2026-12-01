@@ -45,6 +45,11 @@ let dataUpgraded = false;
 for (const session of db.sessions) {
   if (session.token && !session.tokenHash) { session.tokenHash = crypto.createHmac('sha256', TOKEN_PEPPER).update(session.token).digest('hex'); delete session.token; dataUpgraded = true; }
 }
+const validInitialSessions = db.sessions.filter(session => session.tokenHash && session.uaHash && session.sessionId && session.expiresAt > Date.now());
+if (validInitialSessions.length !== db.sessions.length) {
+  db.sessions = validInitialSessions;
+  dataUpgraded = true;
+}
 for (const account of db.users) {
   if (account.verifyToken && !account.verifyTokenHash) { account.verifyTokenHash = crypto.createHmac('sha256', TOKEN_PEPPER).update(account.verifyToken).digest('hex'); delete account.verifyToken; dataUpgraded = true; }
   if (account.resetToken && !account.resetTokenHash) { account.resetTokenHash = crypto.createHmac('sha256', TOKEN_PEPPER).update(account.resetToken).digest('hex'); delete account.resetToken; dataUpgraded = true; }
@@ -123,11 +128,24 @@ function cookieValue(req, name) {
   const pair = (req.headers.cookie || '').split(';').map(x => x.trim()).find(x => x.startsWith(`${name}=`));
   return pair ? decodeURIComponent(pair.slice(name.length + 1)) : '';
 }
-function authUser(req) {
+function clientFingerprint(req) {
+  const ua = String(req.headers['user-agent'] || '').trim();
+  const chUa = String(req.headers['sec-ch-ua'] || '').trim();
+  const chPlatform = String(req.headers['sec-ch-ua-platform'] || '').trim();
+  return crypto.createHmac('sha256', TOKEN_PEPPER).update(`${ua}|${chUa}|${chPlatform}`).digest('hex');
+}
+function authSession(req) {
   const token = cookieValue(req, 'sid');
-  const session = db.sessions.find(s => (s.tokenHash === tokenHash(token) || s.token === token) && s.expiresAt > Date.now());
-  const account = session ? db.users.find(u => u.id === session.userId) : null;
-  return account && !account.lockedAt && !account.deletedAt ? account : null;
+  if (!token || token.length < 32) return null;
+  const expectedUa = clientFingerprint(req);
+  const hashed = tokenHash(token);
+  const session = db.sessions.find(s => s.tokenHash === hashed && s.expiresAt > Date.now() && s.uaHash === expectedUa);
+  if (!session) return null;
+  const account = db.users.find(u => u.id === session.userId);
+  return account && !account.lockedAt && !account.deletedAt ? { user: account, session } : null;
+}
+function authUser(req) {
+  return authSession(req)?.user || null;
 }
 function readBody(req) {
   return new Promise((resolve, reject) => {
@@ -144,8 +162,8 @@ function validHttpUrl(value) {
   catch { return false; }
 }
 function emailValid(value) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value); }
-function sessionCookie(token) { return `sid=${encodeURIComponent(token)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=604800${process.env.NODE_ENV === 'production' ? '; Secure' : ''}`; }
-function clearCookie() { return `sid=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${process.env.NODE_ENV === 'production' ? '; Secure' : ''}`; }
+function sessionCookie(token) { return `sid=${encodeURIComponent(token)}; HttpOnly; SameSite=Lax; Path=/${process.env.NODE_ENV === 'production' ? '; Secure' : ''}`; }
+function clearCookie() { return `sid=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT${process.env.NODE_ENV === 'production' ? '; Secure' : ''}`; }
 
 function sameOriginAllowed(req) {
   const fetchSite = String(req.headers['sec-fetch-site'] || '').toLowerCase();
@@ -175,7 +193,8 @@ async function api(req, res, url) {
     }
     if (bucket.count > 120) return json(res, 429, { error: 'Bạn thao tác quá nhanh. Vui lòng thử lại sau.' });
   }
-  const user = authUser(req);
+  const activeAuth = authSession(req);
+  const user = activeAuth?.user || null;
   if (req.method === 'GET' && url.pathname === '/api/categories') return json(res, 200, categories);
   if (req.method === 'POST' && url.pathname === '/api/skills/normalize') {
     const body = await readBody(req);
@@ -200,7 +219,10 @@ async function api(req, res, url) {
   if (sprint10Response !== null) return;
   const sprint3Response = await sprint3Api.handleRequest(req, res, url, user, { db, save, audit });
   if (sprint3Response !== null) return;
-  if (req.method === 'GET' && url.pathname === '/api/me') return json(res, 200, { user: user ? publicUser(user) : null });
+  if (req.method === 'GET' && url.pathname === '/api/me') {
+    const staleCookie = !user && Boolean(cookieValue(req, 'sid'));
+    return json(res, 200, { user: user ? publicUser(user) : null, sessionId: activeAuth?.session?.sessionId || null }, staleCookie ? { 'Set-Cookie': clearCookie() } : {});
+  }
   if (req.method === 'POST' && url.pathname === '/api/register') {
     const body = await readBody(req);
     const email = cleanText(body.email, 254).toLowerCase();
@@ -280,27 +302,33 @@ async function api(req, res, url) {
     if (!account.verified) return json(res, 403, { error: 'Hãy xác minh email trước khi đăng nhập.' });
     if (user && user.id !== account.id) sprint6Api.closeUserStreams(user.id);
     const token = crypto.randomBytes(32).toString('hex');
+    const sessionId = crypto.randomUUID();
     db.sessions = db.sessions.filter(s => s.expiresAt > Date.now() && s.userId !== account.id);
     sprint6Api.closeUserStreams(account.id);
-    db.sessions.push({ tokenHash: tokenHash(token), userId: account.id, expiresAt: Date.now() + 7 * 24 * 60 * 60_000 });
+    db.sessions.push({ sessionId, tokenHash: tokenHash(token), uaHash: clientFingerprint(req), userId: account.id, createdAt: Date.now(), expiresAt: Date.now() + 24 * 60 * 60_000 });
     audit(account.id, 'account.login'); save();
-    return json(res, 200, { user: publicUser(account) }, { 'Set-Cookie': sessionCookie(token) });
+    return json(res, 200, { user: publicUser(account), sessionId }, { 'Set-Cookie': sessionCookie(token) });
   }
   if (req.method === 'POST' && url.pathname === '/api/logout') {
-    if (user) { db.sessions = db.sessions.filter(s => s.userId !== user.id); sprint6Api.closeUserStreams(user.id); audit(user.id, 'account.logout'); save(); }
+    const body = await readBody(req).catch(() => ({}));
+    if (user && !body?.localOnly) {
+      db.sessions = db.sessions.filter(s => s.userId !== user.id);
+      sprint6Api.closeUserStreams(user.id);
+      audit(user.id, 'account.logout');
+      save();
+    }
     return json(res, 200, { message: 'Đã đăng xuất.' }, { 'Set-Cookie': clearCookie() });
   }
   if (req.method === 'POST' && url.pathname === '/api/refresh') {
-    if (!user) return json(res, 401, { error: 'Phiên đăng nhập đã hết hạn.' }, { 'Set-Cookie': clearCookie() });
-    const currentToken = cookieValue(req, 'sid');
-    const session = db.sessions.find(item => (item.tokenHash === tokenHash(currentToken) || item.token === currentToken) && item.userId === user.id);
-    if (!session) return json(res, 401, { error: 'Phiên đăng nhập đã hết hạn.' }, { 'Set-Cookie': clearCookie() });
+    if (!user || !activeAuth?.session) return json(res, 401, { error: 'Phiên đăng nhập đã hết hạn.' }, { 'Set-Cookie': clearCookie() });
+    const session = activeAuth.session;
     const nextToken = crypto.randomBytes(32).toString('hex');
     delete session.token;
     session.tokenHash = tokenHash(nextToken);
-    session.expiresAt = Date.now() + 7 * 24 * 60 * 60_000;
+    session.uaHash = clientFingerprint(req);
+    session.expiresAt = Date.now() + 24 * 60 * 60_000;
     save();
-    return json(res, 200, { user: publicUser(user) }, { 'Set-Cookie': sessionCookie(nextToken) });
+    return json(res, 200, { user: publicUser(user), sessionId: session.sessionId }, { 'Set-Cookie': sessionCookie(nextToken) });
   }
   if (!user) return json(res, 401, { error: 'Vui lòng đăng nhập.' });
   if (req.method === 'GET' && url.pathname === '/api/consents') {
@@ -393,6 +421,34 @@ async function api(req, res, url) {
   return json(res, 404, { error: 'Không tìm thấy API.' });
 }
 
+const PAGE_ROLES = new Map([
+  ['/cv.html', ['student']],
+  ['/apply.html', ['student']],
+  ['/applications.html', ['student']],
+  ['/my-jobs.html', ['student']],
+  ['/coach.html', ['student']],
+  ['/sprint8/coach.html', ['student']],
+  ['/employer.html', ['employer']],
+  ['/employer-profile.html', ['employer']],
+  ['/ats.html', ['employer']],
+  ['/matches.html', ['student', 'employer']],
+  ['/ai-tools.html', ['student', 'employer']],
+  ['/network.html', ['student', 'employer']],
+  ['/interviews.html', ['student', 'employer']],
+  ['/sprint7/interviews.html', ['student', 'employer']],
+  ['/recommendations.html', ['student', 'employer']],
+  ['/sprint10/recommendations.html', ['student', 'employer']],
+  ['/moderation.html', ['admin']],
+  ['/admin.html', ['admin']],
+  ['/sprint9/admin.html', ['admin']],
+  ['/quality.html', ['admin']],
+  ['/sprint10/quality.html', ['admin']],
+  ['/notifications.html', ['student', 'employer', 'admin']],
+  ['/privacy.html', ['student', 'employer', 'admin']],
+  ['/sprint9/privacy.html', ['student', 'employer', 'admin']]
+]);
+const ROLE_DEFAULT_HOME = { student: '/jobs.html', employer: '/employer.html', admin: '/moderation.html' };
+
 const mime = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
@@ -428,6 +484,26 @@ const server = http.createServer(async (req, res) => {
       const robots = `User-agent: *\nAllow: /\nDisallow: /employer.html\nDisallow: /employer-profile.html\nDisallow: /moderation.html\nDisallow: /my-jobs.html\nDisallow: /cv.html\nDisallow: /applications.html\nDisallow: /apply.html\nDisallow: /ats.html\nDisallow: /notifications.html\nDisallow: /matches.html\nDisallow: /ai-tools.html\nDisallow: /network.html\nDisallow: /interviews.html\nDisallow: /coach.html\nDisallow: /admin.html\nDisallow: /privacy.html\nDisallow: /recommendations.html\nDisallow: /quality.html\nDisallow: /sprint7/\nDisallow: /sprint8/\nDisallow: /sprint9/\nDisallow: /sprint10/\nDisallow: /api/\nSitemap: ${APP_BASE_URL}/sitemap.xml\n`;
       res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=300' }); res.end(req.method === 'HEAD' ? undefined : robots); return;
     }
+    const requiredRoles = PAGE_ROLES.get(url.pathname);
+    if (requiredRoles) {
+      const pageUser = authUser(req);
+      if (!pageUser) {
+        const nextPath = `${url.pathname}${url.search}`;
+        const redirectHeaders = {
+          Location: `/?${new URLSearchParams({ open: 'login', next: nextPath })}`,
+          'Cache-Control': 'no-store, no-cache, must-revalidate',
+          ...(cookieValue(req, 'sid') ? { 'Set-Cookie': clearCookie() } : {})
+        };
+        res.writeHead(302, redirectHeaders);
+        res.end();
+        return;
+      }
+      if (!requiredRoles.includes(pageUser.role)) {
+        res.writeHead(302, { Location: ROLE_DEFAULT_HOME[pageUser.role] || '/', 'Cache-Control': 'no-store' });
+        res.end();
+        return;
+      }
+    }
     const isSprintAsset = url.pathname === '/sprint1/app.js';
     const isSprint2Asset = url.pathname.startsWith('/sprint2/') || ['/jobs.html', '/job.html', '/my-jobs.html', '/employer.html', '/employer-profile.html', '/moderation.html'].includes(url.pathname);
     const isSprint3Asset = url.pathname.startsWith('/sprint3/') || url.pathname === '/cv.html';
@@ -452,7 +528,11 @@ const server = http.createServer(async (req, res) => {
     if (!target.startsWith(`${assetRoot}${path.sep}`) && target !== path.join(PUBLIC, 'index.html')) return json(res, 403, { error: 'Forbidden.' });
     fs.readFile(target, (err, content) => {
       if (err) return json(res, 404, { error: 'Không tìm thấy trang.' });
-      res.writeHead(200, { 'Content-Type': mime[path.extname(target)] || 'application/octet-stream' });
+      const ext = path.extname(target);
+      res.writeHead(200, {
+        'Content-Type': mime[ext] || 'application/octet-stream',
+        ...(ext === '.html' ? { 'Cache-Control': 'no-store, no-cache, must-revalidate' } : {})
+      });
       res.end(req.method === 'HEAD' ? undefined : content);
     });
   } catch (error) {
