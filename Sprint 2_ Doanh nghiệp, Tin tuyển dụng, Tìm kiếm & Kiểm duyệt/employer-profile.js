@@ -55,4 +55,13 @@ $('#verification-form').addEventListener('submit', async event => {
     event.currentTarget.reset(); await loadCompany(); notice('Tài liệu đã được quét và gửi để xác minh.');
   } catch (error) { notice(error.message, true); }
 });
+$('#request-verify-only')?.addEventListener('click', async event => {
+  const btn = event.currentTarget; btn.disabled = true;
+  try {
+    await api('/api/employer/company/request-verification', { method: 'POST', body: '{}' });
+    await loadCompany();
+    notice('Đã gửi yêu cầu xác minh hồ sơ doanh nghiệp tới Admin.');
+  } catch (error) { notice(error.message, true); }
+  finally { btn.disabled = false; }
+});
 init().catch(error => notice(error.message, true));

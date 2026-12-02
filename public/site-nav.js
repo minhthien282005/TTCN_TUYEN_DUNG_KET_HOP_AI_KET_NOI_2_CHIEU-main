@@ -22,7 +22,7 @@
     const sharedAuth = publicPages || ['/matches.html', '/ai-tools.html', '/notifications.html', '/privacy.html', '/sprint9/privacy.html'].includes(path);
     if (role === 'student') return sharedAuth || ['/apply.html', '/cv.html', '/applications.html', '/my-jobs.html', '/network.html', '/interviews.html', '/sprint7/interviews.html', '/coach.html', '/sprint8/coach.html', '/recommendations.html', '/sprint10/recommendations.html'].includes(path);
     if (role === 'employer') return sharedAuth || ['/employer.html', '/employer-profile.html', '/ats.html', '/network.html', '/interviews.html', '/sprint7/interviews.html', '/recommendations.html', '/sprint10/recommendations.html'].includes(path);
-    if (role === 'admin') return path === '/' || path === '/index.html' || ['/moderation.html', '/admin.html', '/sprint9/admin.html', '/privacy.html', '/sprint9/privacy.html', '/quality.html', '/sprint10/quality.html', '/notifications.html'].includes(path);
+    if (role === 'admin') return publicPages || ['/moderation.html', '/admin.html', '/sprint9/admin.html', '/privacy.html', '/sprint9/privacy.html', '/quality.html', '/sprint10/quality.html', '/notifications.html'].includes(path);
     return publicPages;
   }
   function roleHome(role) { return ({ student: '/jobs.html', employer: '/employer.html', admin: '/moderation.html' })[role] || '/'; }
@@ -48,6 +48,7 @@
     'Tuyển dụng': 'Recruiting', 'Đăng tuyển & quản lý tin': 'Post & Manage Jobs', 'Ứng viên phù hợp': 'Matched Candidates',
     'Quản lý ứng viên': 'ATS Pipeline', 'Doanh nghiệp': 'Company', 'Hồ sơ doanh nghiệp': 'Company Profile',
     'Tìm ứng viên & kết nối': 'Sourcing & Chat', 'Quản trị & kiểm duyệt': 'Moderation', 'An toàn & tuân thủ': 'Trust & Safety',
+    'Bảng việc làm': 'Job Board',
     'Theo dõi gợi ý AI': 'AI Ranking Quality', 'Quyền riêng tư': 'Privacy',
     'Đăng nhập': 'Sign in', 'Bắt đầu': 'Get started', 'Đăng xuất': 'Sign out',
     'Xác nhận thao tác': 'Confirm action', 'Xác nhận': 'Confirm', 'Hủy': 'Cancel'
@@ -77,8 +78,9 @@
     admin: [
       ['/moderation.html', 'Quản trị & kiểm duyệt'],
       ['/admin.html', 'An toàn & tuân thủ'],
+      ['/jobs.html', 'Bảng việc làm'],
       ['/quality.html', 'Theo dõi gợi ý AI'],
-      ['/privacy.html', 'Quyền riêng tư']
+      ['/notifications.html', 'Thông báo']
     ]
   };
 

@@ -257,6 +257,66 @@
   text-decoration: none;
 }
 
+.s9-count-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 8px;
+  margin-left: 6px;
+  border-radius: 999px;
+  background: #1d4ed8;
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 700;
+  vertical-align: middle;
+}
+
+.s9-badge.safe {
+  background: #ecfdf5;
+  color: #047857;
+}
+
+.s9-mod-bar {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin-top: 8px;
+  padding-top: 10px;
+  border-top: 1px solid #e2e8f0;
+}
+
+.s9-mod-bar input {
+  flex: 1 1 260px;
+  min-height: 38px;
+  padding: 8px 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 9px;
+  font: inherit;
+  font-size: 13px;
+  background: #fff;
+}
+
+.s9-mod-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.s9-subqueue {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px dashed #cbd5e1;
+}
+
+.s9-subqueue h3 {
+  margin: 0 0 10px;
+  font-size: 16px;
+}
+
 @media (max-width: 760px) {
   .s9-cat-form {
     grid-template-columns: 1fr;

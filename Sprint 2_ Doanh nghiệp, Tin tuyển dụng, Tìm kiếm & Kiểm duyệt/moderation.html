@@ -1,1 +1,73 @@
-<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Quản trị nền tảng — Ketnoi</title><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/home.css"><link rel="stylesheet" href="/sprint2/sprint2.css"><link rel="stylesheet" href="/sprint2/search.css"><link rel="stylesheet" href="/sprint2/moderation.css"><script src="/sprint2/moderation.js" defer></script><link rel="stylesheet" href="/site-nav.css"><script src="/site-nav.js?v=20261201-v3" defer></script><link rel="stylesheet" href="/app-theme.css"><link rel="stylesheet" href="/redesign.css?v=20261126-no-underline"></head><body><header class="s2-header"><a class="brand" href="/"><span class="brand-mark"><img src="/logo-mark.svg" alt=""></span><span class="brand-wordmark">KETNOI</span></a><nav><a href="/jobs.html">Tìm việc</a><a href="/">Trang chủ</a></nav></header><main class="s2-shell"><div class="s2-heading"><p class="s2-eyebrow">QUẢN TRỊ NỀN TẢNG</p><h1>Minh bạch.<br><em>An toàn hơn.</em></h1><p>Quản lý tài khoản, xác minh doanh nghiệp và kiểm duyệt tin tuyển dụng.</p></div><div id="notice" role="status" aria-live="polite"></div><section class="s2-panel"><div class="s2-panel-title"><h2>Số liệu cơ bản</h2><button class="s2-button s2-secondary" id="reload">Làm mới</button></div><div id="metrics" class="s2-metrics"></div></section><section class="s2-panel"><div class="s2-panel-title"><h2>Doanh nghiệp chờ xác minh</h2></div><div id="companies" class="s2-public-jobs"></div></section><section class="s2-panel"><div class="s2-panel-title"><h2>Tin chờ kiểm duyệt</h2></div><div id="queue" class="s2-public-jobs"></div></section><section class="s2-panel"><div class="s2-panel-title"><h2>Báo cáo tin</h2></div><div id="reports" class="s2-public-jobs"></div></section><section class="s2-panel"><div class="s2-panel-title"><h2>Quản lý tài khoản</h2></div><form id="user-search" class="s2-search"><label>Tìm theo tên hoặc email<input name="q" maxlength="100" placeholder="Nhập từ khóa"></label><button class="s2-button">Tìm</button></form><div id="users" class="s2-admin-users"></div></section></main><footer class="s2-footer">Ketnoi · Khu vực quản trị</footer></body></html>
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Quản trị &amp; kiểm duyệt — Ketnoi</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/home.css">
+  <link rel="stylesheet" href="/sprint2/sprint2.css">
+  <link rel="stylesheet" href="/sprint2/search.css">
+  <link rel="stylesheet" href="/sprint2/moderation.css">
+  <script src="/sprint2/moderation.js" defer></script>
+  <link rel="stylesheet" href="/site-nav.css">
+  <script src="/site-nav.js?v=20261202-v4" defer></script>
+  <link rel="stylesheet" href="/app-theme.css">
+  <link rel="stylesheet" href="/redesign.css?v=20261126-no-underline">
+</head>
+<body>
+  <header class="topbar site-header">
+    <a class="brand" href="/"><span class="brand-mark"><img src="/logo-mark.svg" alt=""></span><span class="brand-wordmark">KETNOI</span></a>
+    <nav class="desktop-nav site-nav" id="primary-nav" aria-label="Điều hướng chính"></nav>
+    <div class="nav-actions site-actions" id="nav-actions"></div>
+    <button class="mobile-menu" id="mobile-menu" aria-label="Mở menu" aria-expanded="false" aria-controls="primary-nav">☰</button>
+  </header>
+  <main class="s2-shell">
+    <div class="s2-heading">
+      <p class="s2-eyebrow">QUẢN TRỊ NỀN TẢNG</p>
+      <h1>Kiểm duyệt.<br><em>Minh bạch &amp; an toàn.</em></h1>
+      <p>Duyệt tin tuyển dụng mới, xác minh hồ sơ doanh nghiệp, xử lý báo cáo từ sinh viên và quản lý tài khoản.</p>
+    </div>
+    <div id="notice" role="status" aria-live="polite"></div>
+    <section class="s2-panel">
+      <div class="s2-panel-title">
+        <h2>Số liệu hệ thống</h2>
+        <button class="s2-button s2-secondary" id="reload" type="button">Làm mới dữ liệu</button>
+      </div>
+      <div id="metrics" class="s2-metrics"></div>
+    </section>
+    <section class="s2-panel" id="job-queue-panel">
+      <div class="s2-panel-title">
+        <div><h2>Tin chờ kiểm duyệt <span id="queue-count" class="s2-badge-count">0</span></h2></div>
+        <a class="s2-button s2-secondary" style="text-decoration:none" href="/jobs.html">Xem bảng việc làm công khai ↗</a>
+      </div>
+      <div id="queue" class="s2-public-jobs"></div>
+    </section>
+    <section class="s2-panel" id="company-queue-panel">
+      <div class="s2-panel-title">
+        <div><h2>Doanh nghiệp chờ xác minh <span id="companies-count" class="s2-badge-count">0</span></h2></div>
+      </div>
+      <div id="companies" class="s2-public-jobs"></div>
+    </section>
+    <section class="s2-panel">
+      <div class="s2-panel-title">
+        <div><h2>Lịch sử &amp; trạng thái tin gần đây</h2><p>Theo dõi các tin vừa duyệt, bản nháp của nhà tuyển dụng hoặc tin cần chỉnh sửa.</p></div>
+      </div>
+      <div id="recent-jobs" class="s2-public-jobs"></div>
+    </section>
+    <section class="s2-panel">
+      <div class="s2-panel-title"><h2>Báo cáo vi phạm từ người dùng</h2></div>
+      <div id="reports" class="s2-public-jobs"></div>
+    </section>
+    <section class="s2-panel">
+      <div class="s2-panel-title"><h2>Quản lý tài khoản</h2></div>
+      <form id="user-search" class="s2-search">
+        <label>Tìm theo tên hoặc email<input name="q" maxlength="100" placeholder="Nhập từ khóa"></label>
+        <button class="s2-button" type="submit">Tìm</button>
+      </form>
+      <div id="users" class="s2-admin-users"></div>
+    </section>
+  </main>
+  <footer class="s2-footer">Ketnoi · Khu vực quản trị &amp; kiểm duyệt</footer>
+</body>
+</html>

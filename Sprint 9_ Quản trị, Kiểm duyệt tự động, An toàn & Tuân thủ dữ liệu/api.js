@@ -107,6 +107,33 @@ module.exports = {
         status: job.status, score: job.moderationAssessment.score, level: job.moderationAssessment.level, reasons: job.moderationAssessment.reasons,
         analyzedAt: job.moderationAssessment.assessedAt
       }));
+      const pendingJobs = (db.jobs || [])
+        .filter(job => job.status === 'pending_review')
+        .sort((a, b) => (b.updatedAt || b.createdAt || '').localeCompare(a.updatedAt || a.createdAt || ''))
+        .map(job => {
+          const comp = (db.companies || []).find(item => item.id === job.companyId);
+          return {
+            id: job.id, title: job.title, companyId: job.companyId, company: comp?.name || 'Doanh nghiệp',
+            companyVerified: comp?.verificationStatus === 'verified',
+            companyVerificationStatus: comp?.verificationStatus || 'unverified',
+            location: job.location || '', type: job.type || '', workMode: job.workMode || '',
+            industry: job.industry || '', description: job.description || '',
+            expiresAt: job.expiresAt, createdAt: job.createdAt, updatedAt: job.updatedAt,
+            score: job.moderationAssessment?.score || 0, level: job.moderationAssessment?.level || 'low',
+            reasons: job.moderationAssessment?.reasons || []
+          };
+        });
+      const pendingCompanies = (db.companies || [])
+        .filter(c => ['pending_review', 'unverified', 'needs_more', 'rejected'].includes(c.verificationStatus))
+        .map(c => {
+          const owner = (db.users || []).find(u => u.id === c.ownerId);
+          return {
+            id: c.id, name: c.name, industry: c.industry || '', location: c.location || '',
+            verificationStatus: c.verificationStatus || 'unverified',
+            hasCleanDoc: (c.documents || []).some(d => d.scanStatus === 'clean'),
+            ownerEmail: owner?.email || '', ownerName: owner?.name || ''
+          };
+        });
       const day = Date.now() - 24 * 60 * 60_000;
       const consentEvents = (db.consents || []).filter(item => item.purpose === 'ai_assistant_external');
       const latestConsentByUser = new Map();
@@ -116,12 +143,14 @@ module.exports = {
       }));
       return send(res, 200, {
         metrics: {
+          pendingModerationJobs: pendingJobs.length,
+          pendingCompanies: pendingCompanies.length,
           highRiskJobs: allFlaggedJobs.filter(item => item.moderationAssessment.level === 'high').length,
           reviewJobs: allFlaggedJobs.length,
           newAuditEvents24h: (db.audit || []).filter(item => Date.parse(item.at) >= day).length,
           aiConsentGranted: [...latestConsentByUser.values()].filter(item => item.granted).length,
           aiConsentRevoked: [...latestConsentByUser.values()].filter(item => !item.granted).length
-        }, flaggedJobs, recentAudit
+        }, pendingJobs, pendingCompanies, flaggedJobs, recentAudit
       });
     }
 

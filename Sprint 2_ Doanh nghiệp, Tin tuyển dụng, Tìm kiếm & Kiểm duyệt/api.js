@@ -75,6 +75,24 @@ function jobSkills(value) {
     return skill ? { skill, importance, weight } : null;
   }).filter(Boolean);
 }
+function parseExpiryIso(raw) {
+  const s = text(raw, 60);
+  if (!s) return null;
+  const normalized = /^\d{4}-\d{2}-\d{2}$/.test(s) ? `${s}T23:59:59.999Z` : s;
+  const ts = Date.parse(normalized);
+  if (!Number.isFinite(ts) || ts <= Date.now() || ts > Date.now() + 90 * 86_400_000) return false;
+  return new Date(ts).toISOString();
+}
+function pushNotification(db, userId, type, title, message, href) {
+  if (!userId) return;
+  db.notifications ||= [];
+  db.notifications.push({ id: crypto.randomUUID(), userId, type, title: text(title, 140), message: text(message, 500), href: text(href, 240), readAt: null, createdAt: new Date().toISOString() });
+}
+function notifyAdmins(db, type, title, message, href) {
+  for (const admin of (db.users || []).filter(u => u.role === 'admin' && !u.lockedAt && !u.deletedAt)) {
+    pushNotification(db, admin.id, type, title, message, href);
+  }
+}
 
 module.exports = async function sprint2Api(req, res, url, user, { db, save, audit, tokenHash, sendMail, appBaseUrl, onJobChanged = () => {} }) {
   db.companies ||= [];
@@ -207,6 +225,17 @@ module.exports = async function sprint2Api(req, res, url, user, { db, save, audi
       return respond(res, 201, { document: { id, fileName: originalName, bytes: bytes.length, scanStatus: 'clean', uploadedAt: document.uploadedAt }, verificationStatus: company.verificationStatus });
     } finally { await fsp.rm(tempDir, { recursive: true, force: true }); }
   }
+  if (pathname === '/api/employer/company/request-verification' && req.method === 'POST') {
+    if (!user) return failAuth(); if (!employer()) return failRole();
+    const company = companyFor(user); if (!company) return respond(res, 409, { error: 'Hãy lưu hồ sơ doanh nghiệp trước khi gửi yêu cầu xác minh.' });
+    if (company.verificationStatus === 'verified') return respond(res, 200, { company, verificationStatus: 'verified' });
+    company.verificationStatus = 'pending_review';
+    company.updatedAt = new Date().toISOString();
+    audit(user.id, 'company.request_verification', company.id);
+    notifyAdmins(db, 'moderation_company', 'Doanh nghiệp gửi yêu cầu xác minh', `${company.name} vừa gửi yêu cầu xác minh hồ sơ doanh nghiệp.`, '/moderation.html');
+    save();
+    return respond(res, 200, { company, verificationStatus: company.verificationStatus });
+  }
   if (pathname === '/api/employer/jobs' && req.method === 'GET') {
     if (!user) return failAuth(); if (!employer()) return failRole();
     const company = companyFor(user);
@@ -223,18 +252,21 @@ module.exports = async function sprint2Api(req, res, url, user, { db, save, audi
     if (!jobTypes.includes(type)) return respond(res, 400, { error: 'Loại công việc không hợp lệ.' });
     const validSalary = value => value === undefined || value === null || value === '' || (Number.isFinite(Number(value)) && Number(value) >= 0);
     if (!validSalary(source.salaryMin) || !validSalary(source.salaryMax)) return respond(res, 400, { error: 'Mức lương cần là số không âm.' });
-    if (source.expiresAt && (!Number.isFinite(Date.parse(source.expiresAt)) || Date.parse(source.expiresAt) <= Date.now() || Date.parse(source.expiresAt) > Date.now() + 90 * 86_400_000)) return respond(res, 400, { error: 'Ngày hết hạn cần trong tương lai và không quá 90 ngày.' });
+    const parsedExpiry = parseExpiryIso(source.expiresAt);
+    if (parsedExpiry === false) return respond(res, 400, { error: 'Ngày hết hạn cần trong tương lai và không quá 90 ngày.' });
     const status = source.status === 'draft' ? 'draft' : 'pending_review';
     if (status !== 'draft' && company.verificationStatus !== 'verified') return respond(res, 403, { error: 'Doanh nghiệp cần được xác minh trước khi gửi tin để đăng công khai.' });
-    if (status !== 'draft' && !source.expiresAt) return respond(res, 400, { error: 'Tin gửi duyệt cần có hạn đăng trong 90 ngày tới.' });
+    if (status !== 'draft' && !parsedExpiry) return respond(res, 400, { error: 'Tin gửi duyệt cần có hạn đăng trong 90 ngày tới.' });
     const skillCriteria = jobSkills(source.skillCriteria || source.skills);
     if (skillCriteria.length && !skillCriteria.some(item => item.importance === 'required')) return respond(res, 400, { error: 'Cần có ít nhất một kỹ năng bắt buộc.' });
     const defaults = { skills: 60, education: 15, experience: 15, languages: 5, projects: 5 };
     const criteriaWeights = Object.fromEntries(Object.entries(defaults).map(([key, fallback]) => [key, Math.max(0, Math.min(100, source.criteriaWeights?.[key] === undefined ? fallback : Number(source.criteriaWeights[key]) || 0))]));
     if (Object.values(criteriaWeights).reduce((sum, value) => sum + value, 0) !== 100) return respond(res, 400, { error: 'Tổng trọng số tiêu chí phải bằng 100%.' });
-    const job = { id: crypto.randomUUID(), companyId: company.id, ownerId: user.id, title, slug: slug(title), description, requirements: text(source.requirements, 6000), benefits: text(source.benefits, 4000), recruitmentProcess: text(source.recruitmentProcess, 2000), industry: text(source.industry, 120), location: text(source.location, 100), type, level: text(source.level, 60), experience: text(source.experience, 100), languages: text(source.languages, 200), target: text(source.target, 100), headcount: Math.max(1, Math.min(1000, Number(source.headcount) || 1)), workMode: workModes.includes(source.workMode) ? source.workMode : 'Tại văn phòng', salaryMin: validSalary(source.salaryMin) && source.salaryMin !== '' && source.salaryMin !== null ? Number(source.salaryMin) : null, salaryMax: validSalary(source.salaryMax) && source.salaryMax !== '' && source.salaryMax !== null ? Number(source.salaryMax) : null, skillCriteria, skills: skillCriteria, criteriaWeights, status, moderationNote: '', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), publishedAt: null, expiresAt: source.expiresAt ? new Date(source.expiresAt).toISOString() : null };
+    const job = { id: crypto.randomUUID(), companyId: company.id, ownerId: user.id, title, slug: slug(title), description, requirements: text(source.requirements, 6000), benefits: text(source.benefits, 4000), recruitmentProcess: text(source.recruitmentProcess, 2000), industry: text(source.industry, 120), location: text(source.location, 100), type, level: text(source.level, 60), experience: text(source.experience, 100), languages: text(source.languages, 200), target: text(source.target, 100), headcount: Math.max(1, Math.min(1000, Number(source.headcount) || 1)), workMode: workModes.includes(source.workMode) ? source.workMode : 'Tại văn phòng', salaryMin: validSalary(source.salaryMin) && source.salaryMin !== '' && source.salaryMin !== null ? Number(source.salaryMin) : null, salaryMax: validSalary(source.salaryMax) && source.salaryMax !== '' && source.salaryMax !== null ? Number(source.salaryMax) : null, skillCriteria, skills: skillCriteria, criteriaWeights, status, moderationNote: '', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), publishedAt: null, expiresAt: parsedExpiry };
     if (job.salaryMin !== null && job.salaryMax !== null && job.salaryMin > job.salaryMax) return respond(res, 400, { error: 'Mức lương tối thiểu không thể cao hơn tối đa.' });
-    db.jobs.push(job); audit(user.id, `job.${job.status === 'draft' ? 'create_draft' : 'submit_review'}`, job.id); save(); onJobChanged(job);
+    db.jobs.push(job); audit(user.id, `job.${job.status === 'draft' ? 'create_draft' : 'submit_review'}`, job.id);
+    if (job.status === 'pending_review') notifyAdmins(db, 'moderation_job', 'Tin tuyển dụng mới chờ duyệt', `${company.name} vừa gửi tin "${job.title}" chờ kiểm duyệt.`, '/moderation.html');
+    save(); onJobChanged(job);
     return respond(res, 201, { job });
   }
   const edit = pathname.match(/^\/api\/employer\/jobs\/([\w-]+)$/);
@@ -252,8 +284,9 @@ module.exports = async function sprint2Api(req, res, url, user, { db, save, audi
     if (source.salaryMax !== undefined) updated.salaryMax = source.salaryMax === '' || source.salaryMax === null ? null : Number(source.salaryMax);
     if (source.title !== undefined) updated.slug = slug(updated.title);
     if (source.expiresAt !== undefined) {
-      if (!Number.isFinite(Date.parse(source.expiresAt)) || Date.parse(source.expiresAt) <= Date.now() || Date.parse(source.expiresAt) > Date.now() + 90 * 86_400_000) return respond(res, 400, { error: 'Ngày hết hạn cần trong tương lai và không quá 90 ngày.' });
-      updated.expiresAt = new Date(source.expiresAt).toISOString();
+      const parsedExpiry = parseExpiryIso(source.expiresAt);
+      if (parsedExpiry === false || (source.status !== 'draft' && !parsedExpiry)) return respond(res, 400, { error: 'Ngày hết hạn cần trong tương lai và không quá 90 ngày.' });
+      updated.expiresAt = parsedExpiry;
     }
     for (const [key, max] of Object.entries({ requirements: 6000, benefits: 4000, recruitmentProcess: 2000, level: 60, experience: 100, languages: 200, target: 100 })) if (source[key] !== undefined) updated[key] = text(source[key], max);
     if (source.headcount !== undefined) updated.headcount = Math.max(1, Math.min(1000, Number(source.headcount) || 1));
@@ -264,10 +297,13 @@ module.exports = async function sprint2Api(req, res, url, user, { db, save, audi
     }
     if ((updated.skillCriteria || []).length && !updated.skillCriteria.some(item => item.importance === 'required')) return respond(res, 400, { error: 'Cần có ít nhất một kỹ năng bắt buộc.' });
     if (updated.title.length < 4 || updated.description.length < 30 || !jobTypes.includes(updated.type) || !workModes.includes(updated.workMode) || (updated.salaryMin !== null && updated.salaryMax !== null && updated.salaryMin > updated.salaryMax)) return respond(res, 400, { error: 'Thông tin tin tuyển dụng chưa hợp lệ.' });
-    if (source.status !== 'draft' && db.companies.find(company => company.id === job.companyId)?.verificationStatus !== 'verified') return respond(res, 403, { error: 'Doanh nghiệp cần được xác minh trước khi gửi tin để đăng công khai.' });
+    const company = db.companies.find(company => company.id === job.companyId);
+    if (source.status !== 'draft' && company?.verificationStatus !== 'verified') return respond(res, 403, { error: 'Doanh nghiệp cần được xác minh trước khi gửi tin để đăng công khai.' });
     if (source.status !== 'draft' && (!updated.expiresAt || Date.parse(updated.expiresAt) <= Date.now())) return respond(res, 400, { error: 'Tin gửi duyệt cần có hạn đăng trong tương lai.' });
     Object.assign(job, updated, { status: source.status === 'draft' ? 'draft' : 'pending_review', moderationNote: '', updatedAt: new Date().toISOString(), publishedAt: null });
-    audit(user.id, 'job.update_submit_review', job.id); save(); onJobChanged(job); return respond(res, 200, { job });
+    audit(user.id, 'job.update_submit_review', job.id);
+    if (job.status === 'pending_review') notifyAdmins(db, 'moderation_job', 'Tin tuyển dụng cập nhật chờ duyệt', `${company?.name || 'Doanh nghiệp'} vừa gửi lại tin "${job.title}" chờ kiểm duyệt.`, '/moderation.html');
+    save(); onJobChanged(job); return respond(res, 200, { job });
   }
   const jobAction = pathname.match(/^\/api\/employer\/jobs\/([\w-]+)\/(clone|renew|status)$/);
   if (jobAction && ['POST', 'PATCH'].includes(req.method)) {
@@ -282,15 +318,31 @@ module.exports = async function sprint2Api(req, res, url, user, { db, save, audi
     const body = await read(); if (!body) return;
     if (jobAction[2] === 'renew') {
       if (company?.verificationStatus !== 'verified') return respond(res, 403, { error: 'Doanh nghiệp cần xác minh trước khi gia hạn tin.' });
-      const expiry = Date.parse(body.expiresAt);
-      if (!Number.isFinite(expiry) || expiry <= Date.now() || expiry > Date.now() + 90 * 86_400_000) return respond(res, 400, { error: 'Hạn mới cần trong tương lai và không quá 90 ngày.' });
-      sourceJob.expiresAt = new Date(expiry).toISOString(); sourceJob.status = 'pending_review'; sourceJob.publishedAt = null; sourceJob.moderationNote = ''; sourceJob.updatedAt = new Date().toISOString(); audit(user.id, 'job.renew_submit_review', sourceJob.id); save(); onJobChanged(sourceJob); return respond(res, 200, { job: sourceJob });
+      const parsedExpiry = parseExpiryIso(body.expiresAt);
+      if (!parsedExpiry) return respond(res, 400, { error: 'Hạn mới cần trong tương lai và không quá 90 ngày.' });
+      sourceJob.expiresAt = parsedExpiry; sourceJob.status = 'pending_review'; sourceJob.publishedAt = null; sourceJob.moderationNote = ''; sourceJob.updatedAt = new Date().toISOString();
+      audit(user.id, 'job.renew_submit_review', sourceJob.id);
+      notifyAdmins(db, 'moderation_job', 'Tin gia hạn chờ duyệt', `${company?.name || 'Doanh nghiệp'} gia hạn tin "${sourceJob.title}" chờ kiểm duyệt.`, '/moderation.html');
+      save(); onJobChanged(sourceJob); return respond(res, 200, { job: sourceJob });
     }
-    const next = body.status;
+    const next = body.status === 'resume' ? 'published' : body.status;
     if (next === 'paused' && sourceJob.status !== 'published') return respond(res, 409, { error: 'Chỉ có thể tạm dừng tin đang công khai.' });
-    if (next === 'closed' && !['published', 'paused', 'expired'].includes(sourceJob.status)) return respond(res, 409, { error: 'Trạng thái tin hiện tại không thể đóng.' });
-    if (!['paused', 'closed'].includes(next)) return respond(res, 400, { error: 'Chọn paused hoặc closed.' });
-    sourceJob.status = next; sourceJob.updatedAt = new Date().toISOString(); audit(user.id, `job.${next}`, sourceJob.id); save(); onJobChanged(sourceJob); return respond(res, 200, { job: sourceJob });
+    if (next === 'published') {
+      if (sourceJob.status !== 'paused') return respond(res, 409, { error: 'Chỉ có thể mở lại tin đang tạm dừng.' });
+      if (company?.verificationStatus !== 'verified') return respond(res, 403, { error: 'Doanh nghiệp cần được xác minh trước khi mở lại tin.' });
+      if (!sourceJob.expiresAt || Date.parse(sourceJob.expiresAt) <= Date.now()) return respond(res, 400, { error: 'Tin đã hết hạn, vui lòng chọn Gia hạn.' });
+    }
+    if (next === 'pending_review') {
+      if (!['draft', 'needs_changes', 'rejected', 'paused'].includes(sourceJob.status)) return respond(res, 409, { error: 'Trạng thái tin hiện tại không thể gửi duyệt.' });
+      if (company?.verificationStatus !== 'verified') return respond(res, 403, { error: 'Doanh nghiệp cần được xác minh trước khi gửi tin để đăng công khai.' });
+      if (!sourceJob.expiresAt || Date.parse(sourceJob.expiresAt) <= Date.now()) sourceJob.expiresAt = new Date(Date.now() + 30 * 86_400_000).toISOString();
+      sourceJob.publishedAt = null; sourceJob.moderationNote = '';
+    }
+    if (next === 'closed' && !['published', 'paused', 'expired', 'pending_review', 'draft', 'needs_changes', 'rejected'].includes(sourceJob.status)) return respond(res, 409, { error: 'Trạng thái tin hiện tại không thể đóng.' });
+    if (!['paused', 'closed', 'published', 'pending_review'].includes(next)) return respond(res, 400, { error: 'Chọn trạng thái hợp lệ (paused, published, pending_review hoặc closed).' });
+    sourceJob.status = next; sourceJob.updatedAt = new Date().toISOString();
+    if (next === 'pending_review') notifyAdmins(db, 'moderation_job', 'Tin tuyển dụng mới chờ duyệt', `${company?.name || 'Doanh nghiệp'} vừa gửi tin "${sourceJob.title}" chờ kiểm duyệt.`, '/moderation.html');
+    audit(user.id, `job.${next}`, sourceJob.id); save(); onJobChanged(sourceJob); return respond(res, 200, { job: sourceJob });
   }
   if (req.method === 'DELETE' && edit) {
     if (!user) return failAuth(); if (!employer()) return failRole();
@@ -391,7 +443,7 @@ module.exports = async function sprint2Api(req, res, url, user, { db, save, audi
   }
   if (pathname === '/api/moderation/companies' && req.method === 'GET') {
     if (!user) return failAuth(); if (user.role !== 'admin') return respond(res, 403, { error: 'Bạn không có quyền kiểm duyệt.' });
-    const companies = db.companies.filter(company => ['pending_review', 'rejected', 'unverified'].includes(company.verificationStatus)).map(company => ({ ...company, owner: (() => { const owner = db.users.find(account => account.id === company.ownerId); return owner ? { name: owner.name, email: owner.email } : null; })(), documents: (company.documents || []).map(({ storageName, ...document }) => ({ ...document, downloadUrl: `/api/moderation/companies/${company.id}/documents/${document.id}` })) }));
+    const companies = db.companies.filter(company => ['pending_review', 'rejected', 'unverified', 'needs_more'].includes(company.verificationStatus)).map(company => ({ ...company, owner: (() => { const owner = db.users.find(account => account.id === company.ownerId); return owner ? { name: owner.name, email: owner.email } : null; })(), documents: (company.documents || []).map(({ storageName, ...document }) => ({ ...document, downloadUrl: `/api/moderation/companies/${company.id}/documents/${document.id}` })) }));
     return respond(res, 200, { companies });
   }
   const companyDocument = pathname.match(/^\/api\/moderation\/companies\/([\w-]+)\/documents\/([\w-]+)$/);
@@ -411,14 +463,43 @@ module.exports = async function sprint2Api(req, res, url, user, { db, save, audi
     if (!['approve', 'reject', 'request_more'].includes(body.action)) return respond(res, 400, { error: 'Thao tác kiểm duyệt không hợp lệ.' });
     const note = text(body.note, 500);
     if (body.action !== 'approve' && note.length < 5) return respond(res, 400, { error: 'Ghi lý do từ chối hoặc yêu cầu bổ sung (ít nhất 5 ký tự).' });
-    if (body.action === 'approve' && !(company.documents || []).some(item => item.scanStatus === 'clean')) return respond(res, 409, { error: 'Doanh nghiệp cần có giấy tờ đã quét virus sạch.' });
+    const hasCleanDoc = (company.documents || []).some(item => item.scanStatus === 'clean');
+    const allowManual = body.manualOverride === true && process.env.NODE_ENV !== 'production';
+    if (body.action === 'approve' && !hasCleanDoc && !allowManual) return respond(res, 409, { error: 'Doanh nghiệp cần có giấy tờ đã quét virus sạch (hoặc xác minh trực tiếp bởi Admin).' });
     company.verificationStatus = body.action === 'approve' ? 'verified' : body.action === 'reject' ? 'rejected' : 'needs_more';
     company.verificationNote = body.action === 'approve' ? '' : note; company.verifiedAt = body.action === 'approve' ? new Date().toISOString() : null; company.updatedAt = new Date().toISOString();
+    pushNotification(
+      db,
+      company.ownerId,
+      'company_verification',
+      body.action === 'approve' ? 'Doanh nghiệp đã được xác minh' : body.action === 'request_more' ? 'Hồ sơ doanh nghiệp cần bổ sung' : 'Hồ sơ doanh nghiệp bị từ chối',
+      body.action === 'approve' ? `Hồ sơ "${company.name}" đã được Admin xác minh. Bạn có thể đăng tuyển công khai ngay bây giờ.` : `Hồ sơ "${company.name}": ${note}`,
+      body.action === 'approve' ? '/employer.html' : '/employer-profile.html'
+    );
     audit(user.id, `company.verification.${body.action}`, company.id); save(); return respond(res, 200, { company: publicCompany(company), verificationStatus: company.verificationStatus, note: company.verificationNote });
   }
   if (pathname === '/api/moderation/jobs' && req.method === 'GET') {
     if (!user) return failAuth(); if (user.role !== 'admin') return respond(res, 403, { error: 'Bạn không có quyền kiểm duyệt.' });
-    return respond(res, 200, { jobs: db.jobs.filter(job => job.status === 'pending_review').map(job => ({ ...job, company: db.companies.find(item => item.id === job.companyId)?.name || '', companyVerified: db.companies.find(item => item.id === job.companyId)?.verificationStatus === 'verified' })) });
+    const mapModerationJob = job => {
+      const comp = db.companies.find(item => item.id === job.companyId);
+      return {
+        ...job,
+        company: comp?.name || 'Doanh nghiệp',
+        companyId: job.companyId,
+        companyVerified: comp?.verificationStatus === 'verified',
+        companyVerificationStatus: comp?.verificationStatus || 'unverified'
+      };
+    };
+    const jobs = db.jobs
+      .filter(job => job.status === 'pending_review')
+      .sort((a, b) => (b.updatedAt || b.createdAt || '').localeCompare(a.updatedAt || a.createdAt || ''))
+      .map(mapModerationJob);
+    const recentJobs = db.jobs
+      .filter(job => job.status !== 'pending_review')
+      .sort((a, b) => (b.updatedAt || b.createdAt || '').localeCompare(a.updatedAt || a.createdAt || ''))
+      .slice(0, 25)
+      .map(mapModerationJob);
+    return respond(res, 200, { jobs, recentJobs });
   }
   if (pathname === '/api/moderation/reports' && req.method === 'GET') {
     if (!user) return failAuth(); if (user.role !== 'admin') return respond(res, 403, { error: 'Bạn không có quyền quản trị.' });
@@ -445,6 +526,14 @@ module.exports = async function sprint2Api(req, res, url, user, { db, save, audi
     if (body.action !== 'approve' && text(body.note, 500).length < 5) return respond(res, 400, { error: 'Cần ghi lý do để nhà tuyển dụng biết nội dung cần xử lý.' });
     job.status = body.action === 'approve' ? 'published' : body.action === 'reject' ? 'rejected' : body.action === 'request_changes' ? 'needs_changes' : 'closed'; job.moderationNote = body.action === 'approve' ? '' : text(body.note, 500); job.updatedAt = new Date().toISOString();
     if (body.action === 'approve') job.publishedAt = new Date().toISOString();
+    pushNotification(
+      db,
+      job.ownerId,
+      'job_moderation',
+      body.action === 'approve' ? 'Tin tuyển dụng đã được duyệt' : body.action === 'request_changes' ? 'Tin tuyển dụng cần chỉnh sửa' : 'Tin tuyển dụng bị từ chối',
+      body.action === 'approve' ? `Tin "${job.title}" đã được duyệt và hiển thị công khai trên bảng việc làm.` : `Tin "${job.title}": ${job.moderationNote}`,
+      body.action === 'approve' ? `/job.html?id=${encodeURIComponent(job.id)}` : '/employer.html'
+    );
     audit(user.id, `job.moderation.${body.action}`, job.id); save(); onJobChanged(job); return respond(res, 200, { job });
   }
   return null;

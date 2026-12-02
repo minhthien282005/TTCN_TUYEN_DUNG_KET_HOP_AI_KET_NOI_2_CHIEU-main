@@ -2,17 +2,32 @@
 <html lang="vi">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
-  <title>An toàn & tuân thủ | Ketnoi</title>
+  <title>An toàn &amp; tuân thủ | Ketnoi</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="stylesheet" href="/home.css"><link rel="stylesheet" href="/site-nav.css"><link rel="stylesheet" href="/sprint9/admin.css"><link rel="stylesheet" href="/app-theme.css"><link rel="stylesheet" href="/redesign.css?v=20261130-pro">
-  <script defer src="/site-nav.js?v=20261201-v3"></script><script defer src="/sprint9/admin.js"></script>
+  <script defer src="/site-nav.js?v=20261202-v4"></script><script defer src="/sprint9/admin.js"></script>
 </head>
 <body><header class="topbar site-header"></header>
   <main class="s9-shell">
-    <header class="s9-heading"><div><span class="s9-kicker">SPRINT 9 · TRUST & SAFETY</span><h1>An toàn & tuân thủ</h1><p>Phát hiện tín hiệu rủi ro để ưu tiên kiểm duyệt, theo dõi hoạt động quản trị và lựa chọn dữ liệu AI.</p></div><button id="refresh" class="s9-button s9-secondary" type="button">Làm mới dữ liệu</button></header>
+    <header class="s9-heading"><div><span class="s9-kicker">SPRINT 9 · TRUST &amp; SAFETY</span><h1>An toàn &amp; kiểm duyệt</h1><p>Duyệt tin tuyển dụng mới, xác minh doanh nghiệp, sàng lọc rủi ro tự động và theo dõi nhật ký hệ thống.</p></div><button id="refresh" class="s9-button s9-secondary" type="button">Làm mới dữ liệu</button></header>
     <p id="notice" class="s9-notice" role="status" aria-live="polite"></p>
     <section id="metrics" class="s9-metrics" aria-label="Tổng quan"></section>
-    <section class="s9-panel"><div class="s9-panel-head"><div><span class="s9-kicker">TỰ ĐỘNG SÀNG LỌC</span><h2>Tin cần admin xem lại</h2><p>Máy chỉ gắn cờ và nêu lý do; mọi quyết định đăng, sửa hoặc gỡ vẫn do admin thực hiện.</p></div><a class="s9-button" href="/moderation.html">Mở trang kiểm duyệt →</a></div><div id="risk-jobs" class="s9-list"></div></section>
+    <section class="s9-panel" id="pending-moderation-panel">
+      <div class="s9-panel-head">
+        <div>
+          <span class="s9-kicker">HÀNG ĐỢI DUYỆT TIN TRỰC TIẾP</span>
+          <h2>Tin tuyển dụng đang chờ duyệt <span id="s9-pending-count" class="s9-count-pill">0</span></h2>
+          <p>Mọi tin nhà tuyển dụng gửi kiểm duyệt đều hiển thị tại đây (và đồng bộ với trang Quản trị &amp; kiểm duyệt). Bạn có thể duyệt đăng ngay tại chỗ.</p>
+        </div>
+        <a class="s9-button s9-secondary" href="/moderation.html">Quản trị đầy đủ →</a>
+      </div>
+      <div id="pending-jobs" class="s9-list"></div>
+      <div id="pending-companies-wrap" class="s9-subqueue" hidden>
+        <h3>Doanh nghiệp chờ xác minh</h3>
+        <div id="pending-companies" class="s9-list"></div>
+      </div>
+    </section>
+    <section class="s9-panel"><div class="s9-panel-head"><div><span class="s9-kicker">TỰ ĐỘNG SÀNG LỌC RỦI RO</span><h2>Tin có tín hiệu rủi ro cần lưu ý</h2><p>Hệ thống tự động gắn cờ tin nghi ngờ thu phí, yêu cầu thông tin nhạy cảm hoặc trùng lặp tiêu đề.</p></div></div><div id="risk-jobs" class="s9-list"></div></section>
     <section class="s9-panel"><div class="s9-panel-head"><div><span class="s9-kicker">DANH MỤC HỆ THỐNG · AD-07</span><h2>Quản lý ngành, trường, địa điểm &amp; kỹ năng</h2><p>Bổ sung hoặc gỡ danh mục mở rộng dùng chung cho biểu mẫu hồ sơ sinh viên, tin tuyển dụng và chuẩn hóa kỹ năng.</p></div></div><form id="category-form" class="s9-cat-form"><select name="type" aria-label="Loại danh mục"><option value="skills">Kỹ năng (Taxonomy)</option><option value="industries">Ngành nghề</option><option value="schools">Trường đại học / học viện</option><option value="locations">Địa điểm làm việc</option></select><input name="value" required maxlength="120" placeholder="Tên mục mới (VD: Golang, Đại học Luật Hà Nội...)"><input name="aliases" maxlength="160" placeholder="Alias cách nhau dấu phẩy (chỉ cho Kỹ năng, VD: go, golang)"><button class="s9-button" type="submit">Thêm danh mục</button></form><div id="category-summary" class="s9-cat-summary"></div></section>
     <section class="s9-panel"><div class="s9-panel-head"><div><span class="s9-kicker">NHẬT KÝ QUẢN TRỊ</span><h2>Hoạt động gần đây</h2><p>Ghi nhận sự kiện hệ thống, kiểm duyệt, tài khoản và quyền dữ liệu.</p></div></div><div class="s9-table-wrap"><table><thead><tr><th>Thời điểm</th><th>Tác nhân</th><th>Hoạt động</th><th>Đối tượng</th></tr></thead><tbody id="audit-log"></tbody></table></div></section>
     <a class="s9-privacy-link" href="/privacy.html">Xem trang quyền riêng tư và dữ liệu cá nhân →</a>
