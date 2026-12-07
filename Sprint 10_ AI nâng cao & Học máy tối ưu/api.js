@@ -4,7 +4,7 @@ const crypto = require('node:crypto');
 const matching = require('../Sprint 5_ Matching hai chiều, Giải thích & Hoàn thiện/api');
 
 const send = (res, status, value) => { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(value)); };
-const normalize = value => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').toLowerCase().replace(/[^a-z0-9+#.]+/g, ' ').trim();
+const normalize = value => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/[^a-z0-9+#.]+/g, ' ').trim();
 const clamp = (value, min = 0, max = 100) => Math.max(min, Math.min(max, value));
 const clean = (value, limit = 200) => String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, limit);
 const fieldsFor = (role, item) => role === 'student'

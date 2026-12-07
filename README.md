@@ -18,15 +18,15 @@ Mở trình duyệt tại [http://localhost:3000](http://localhost:3000). Trong 
 
 | Phân hệ | Đường dẫn | Vai trò | Mô tả |
 | :--- | :--- | :--- | :--- |
-| **Trang chủ & Tài khoản** | `/` | Tất cả | Đăng ký, xác minh email, đăng nhập bảo mật theo trình duyệt, onboarding 3 bước, chuyển ngôn ngữ `VI · EN`, Trợ lý AI trang chủ. |
-| **Tìm kiếm việc làm** | `/jobs.html`, `/job.html` | Tất cả / Sinh viên | Tìm kiếm tiếng Việt không dấu, từ đồng nghĩa, lọc nâng cao, SEO JSON-LD, lưu tin, báo cáo & chặn doanh nghiệp. |
+| **Trang chủ & Tài khoản** | `/` | Tất cả | Đăng ký, xác minh email, đăng nhập bảo mật theo trình duyệt, onboarding 3 bước, chuyển ngôn ngữ `VI · EN`, chuông thông báo thời gian thực, Trợ lý AI trang chủ. |
+| **Tìm kiếm việc làm & Doanh nghiệp** | `/jobs.html`, `/job.html`, `/company.html` | Tất cả / Sinh viên | Tìm kiếm tiếng Việt không dấu, từ đồng nghĩa, trang thương hiệu doanh nghiệp công khai, biểu đồ Radar độ khớp cá nhân, SEO JSON-LD, lưu/báo cáo tin. |
 | **Việc đã lưu & Riêng tư** | `/my-jobs.html` | Sinh viên | Quản lý nhóm tin đã lưu, lịch sử xem việc, chế độ hiển thị hồ sơ (`private` / `invited` / `public`). |
-| **Không gian nhà tuyển dụng** | `/employer.html`, `/employer-profile.html` | Nhà tuyển dụng | Hồ sơ doanh nghiệp, tải giấy phép xác minh, đăng tuyển, nhân bản, gia hạn, cấu hình trọng số đánh giá. |
+| **Không gian nhà tuyển dụng** | `/employer.html`, `/employer-profile.html` | Nhà tuyển dụng | Hồ sơ doanh nghiệp, AI tự sinh & rà soát chất lượng JD trực tiếp trong form đăng tuyển, nhân bản, gia hạn, cấu hình trọng số. |
 | **Pipeline CV, Chấm điểm & Xuất PDF** | `/cv.html` | Sinh viên | Tải lên PDF/DOCX, bóc tách thông tin, chấm điểm CV 6 tiêu chí (`/100` + gợi ý) và trình tạo/xuất CV PDF chuẩn ATS. |
-| **Ứng tuyển & ATS Kanban** | `/apply.html`, `/applications.html`, `/ats.html` | Sinh viên / Nhà tuyển dụng | Nộp đơn chống trùng (`Idempotency-Key`), câu hỏi Knock-out, bảng kéo thả ATS Kanban có khóa lạc quan (`expectedVersion`). |
-| **Matching & Công cụ AI** | `/matches.html`, `/ai-tools.html` | Sinh viên / Nhà tuyển dụng | Ghép nối hai chiều có giải thích lý do khớp; AI soạn JD, rà soát thiên kiến JD, viết câu CV & soạn thư ứng tuyển. |
+| **Ứng tuyển & ATS Kanban** | `/apply.html`, `/applications.html`, `/ats.html` | Sinh viên / Nhà tuyển dụng | Nộp đơn chống trùng (`Idempotency-Key`), câu hỏi Knock-out, phễu chuyển đổi ATS, so sánh ứng viên song song, xuất CSV & Kanban (`expectedVersion`). |
+| **Matching & Công cụ AI** | `/matches.html`, `/ai-tools.html` | Sinh viên / Nhà tuyển dụng | Ghép nối hai chiều kèm biểu đồ Radar 5 trục Explainable AI; AI soạn JD, rà soát thiên kiến JD, viết câu CV & soạn thư ứng tuyển. |
 | **Kết nối & Chat Realtime** | `/network.html` | Sinh viên / Nhà tuyển dụng | Sourcing hồ sơ công khai, gửi lời mời / bày tỏ quan tâm, tạo Mutual Match và nhắn tin trực tiếp qua SSE. |
-| **Phỏng vấn & Offer** | `/interviews.html` | Sinh viên / Nhà tuyển dụng | Đề xuất/xác nhận/hoàn tất lịch phỏng vấn, gửi và phản hồi thư mời làm việc (Offer), cảnh báo nhắc lịch 24h. |
+| **Phỏng vấn & Offer** | `/interviews.html` | Sinh viên / Nhà tuyển dụng | Đề xuất/xác nhận/hoàn tất lịch phỏng vấn, xuất tệp lịch `.ics` (Google/Outlook), gửi và phản hồi Offer, cảnh báo nhắc lịch 24h. |
 | **AI Career Coach** | `/coach.html` | Sinh viên | Phân tích khoảng trống kỹ năng, tạo lộ trình học 4 tuần và phòng luyện phỏng vấn chấm điểm theo khung STAR. |
 | **Quản trị, Danh mục & Dữ liệu** | `/moderation.html`, `/admin.html`, `/privacy.html` | Admin / Tất cả | Kiểm duyệt doanh nghiệp & tin đăng, quét tin rủi ro lừa đảo, quản lý danh mục chuẩn (`AD-07`), đồng ý AI & xuất JSON cá nhân. |
 | **Gợi ý AI thích nghi** | `/recommendations.html`, `/quality.html` | Sinh viên / NTD / Admin | Sắp xếp lại gợi ý theo embedding ngữ nghĩa + phản hồi cá nhân ("Hữu ích" / "Ít phù hợp") và bảng theo dõi chất lượng ranker. |

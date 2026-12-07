@@ -184,8 +184,29 @@ async function init() {
   const { user } = await api('/api/me');
   if (!user) { notice('Hãy đăng nhập bằng tài khoản nhà tuyển dụng để đăng tin.', true); return; }
   if (user.role !== 'employer') { notice('Tài khoản hiện tại không có quyền nhà tuyển dụng.', true); return; }
+  api('/api/sprint5/status').then(st => {
+    const wrap = $('#employer-ai-consent-wrap');
+    const cb = $('#employer-ai-consent');
+    if (wrap && cb && st.generativeAvailable) {
+      wrap.hidden = false;
+      cb.checked = st.externalAiRevoked ? false : true;
+    }
+  }).catch(() => {});
   await loadJobs();
 }
+
+$('#employer-ai-consent')?.addEventListener('change', async event => {
+  const cb = event.currentTarget;
+  cb.disabled = true;
+  try {
+    await api('/api/sprint5/consent', { method: 'POST', body: JSON.stringify({ granted: cb.checked }) });
+  } catch (err) {
+    cb.checked = !cb.checked;
+    notice(err.message, true);
+  } finally {
+    cb.disabled = false;
+  }
+});
 
 $('#job-form')?.addEventListener('input', event => {
   if (event.target?.name?.startsWith('weight')) updateWeightSummary();
@@ -197,6 +218,98 @@ $('#balance-weights')?.addEventListener('click', () => {
   if (!form) return;
   fill(form, { weightSkills: 60, weightEducation: 15, weightExperience: 15, weightLanguages: 5, weightProjects: 5 });
   updateWeightSummary();
+});
+
+$('#ai-autofill-jd')?.addEventListener('click', async event => {
+  const btn = event.currentTarget;
+  const form = $('#job-form');
+  if (!form) return;
+  let title = form.elements.namedItem('title')?.value?.trim() || '';
+  if (title.length < 2) {
+    const promptRes = window.ketnoiDialog
+      ? await window.ketnoiDialog({
+          title: 'AI tự sinh tin tuyển dụng',
+          description: 'Nhập chức danh vị trí cần tuyển (VD: Công nhân đào mỏ, Kế toán tổng hợp, Đầu bếp, Thực tập sinh Backend…)',
+          submitLabel: 'Tạo nội dung JD',
+          fields: [{ name: 'title', label: 'Chức danh công việc *', required: true, minLength: 2, maxLength: 120, placeholder: 'Ví dụ: Công nhân đào mỏ / Kỹ sư khai khoáng' }]
+        })
+      : { title: prompt('Nhập chức danh vị trí cần tuyển:') };
+    if (!promptRes?.title) return;
+    title = promptRes.title.trim();
+    form.elements.namedItem('title').value = title;
+  }
+  btn.disabled = true;
+  const origText = btn.textContent;
+  btn.textContent = 'Đang tạo JD…';
+  try {
+    const externalConsent = $('#employer-ai-consent-wrap')?.hidden ? true : Boolean($('#employer-ai-consent')?.checked);
+    const res = await api('/api/sprint5/assist', {
+      method: 'POST',
+      body: JSON.stringify({
+        task: 'jd_autofill',
+        title,
+        industry: '',
+        level: '',
+        type: form.elements.namedItem('type')?.value || '',
+        location: form.elements.namedItem('location')?.value || '',
+        externalConsent
+      })
+    });
+    const s = res.structured || {};
+    for (const key of ['industry', 'level', 'experience', 'target', 'description', 'requirements', 'benefits', 'recruitmentProcess', 'skillCriteria']) {
+      const el = form.elements.namedItem(key);
+      if (el && s[key]) el.value = s[key];
+    }
+    configureExpiryInput();
+    updateDescCounter();
+    updateWeightSummary();
+    const reviewBox = $('#ai-jd-review');
+    if (reviewBox) {
+      reviewBox.hidden = false;
+      const modeLabel = res.mode === 'generative' ? 'Mô hình AI tạo sinh (LLM)' : 'AI chuyên ngành nội bộ';
+      reviewBox.textContent = `✨ [${modeLabel}] Đã tự động sinh lĩnh vực (${s.industry || ''}), mô tả, yêu cầu, kỹ năng và quy trình tuyển dụng cho vị trí "${title}". Hãy rà soát lại cho sát thực tế doanh nghiệp trước khi gửi duyệt.`;
+    }
+  } catch (error) {
+    notice(error.message, true);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = origText;
+  }
+});
+
+$('#ai-check-jd')?.addEventListener('click', async event => {
+  const btn = event.currentTarget;
+  const form = $('#job-form');
+  if (!form) return;
+  const fd = Object.fromEntries(new FormData(form));
+  const combined = [fd.description, fd.requirements, fd.benefits, fd.recruitmentProcess].filter(Boolean).join('\n');
+  if (combined.trim().length < 15) {
+    notice('Hãy nhập mô tả công việc (hoặc bấm "AI tự sinh JD & kỹ năng") trước khi rà soát.', true);
+    return;
+  }
+  btn.disabled = true;
+  try {
+    const res = await api('/api/sprint5/assist', {
+      method: 'POST',
+      body: JSON.stringify({
+        task: 'jd_check',
+        title: fd.title || '',
+        level: fd.level || '',
+        salaryText: fd.salaryMin || fd.salaryMax ? `${fd.salaryMin || ''}-${fd.salaryMax || ''}` : '',
+        content: combined
+      })
+    });
+    const reviewBox = $('#ai-jd-review');
+    if (reviewBox) {
+      reviewBox.hidden = false;
+      reviewBox.textContent = res.suggestion || 'Đã hoàn tất rà soát JD.';
+      reviewBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  } catch (error) {
+    notice(error.message, true);
+  } finally {
+    btn.disabled = false;
+  }
 });
 
 $('#company-status')?.addEventListener('submit', async event => {

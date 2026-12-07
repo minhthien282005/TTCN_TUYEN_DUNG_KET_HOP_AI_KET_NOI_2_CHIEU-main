@@ -4,7 +4,7 @@ const crypto = require('node:crypto');
 const { activeApplicationCounts, hasOpenPositions } = require('../Sprint 2_ Doanh nghiệp, Tin tuyển dụng, Tìm kiếm & Kiểm duyệt/job-capacity');
 
 const text = (value, limit = 600) => String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, limit);
-const norm = value => text(value, 3000).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').toLowerCase().replace(/[^a-z0-9+#.]+/g, ' ').trim();
+const norm = value => text(value, 3000).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/[^a-z0-9+#.]+/g, ' ').trim();
 const respond = (res, status, value) => { if (res.writableEnded) return; res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(value)); };
 const companyFor = (db, user) => db.companies.find(company => company.ownerId === user.id);
 const liveJobs = db => { const counts = activeApplicationCounts(db); return (db.jobs || []).filter(job => job.status === 'published' && hasOpenPositions(db, job, counts) && (!job.expiresAt || Date.parse(job.expiresAt) > Date.now())).filter(job => db.companies.some(company => company.id === job.companyId && company.verificationStatus === 'verified')); };
@@ -29,13 +29,20 @@ function scorePair(profile, job, resumeSkills = []) {
   const hasEvidence = Boolean(p.school || p.major || p.experiences?.length || p.projects?.length || resumeSkills.length);
   const evidenceScore = hasEvidence ? (p.experiences?.length || p.projects?.length || resumeSkills.length ? 1 : 0.65) : 0.25;
   const score = Math.round((skillScore * 55 + roleScore * 20 + locationScore * 10 + typeScore * 5 + evidenceScore * 10));
+  const breakdown = {
+    skills: Math.round(skillScore * 100),
+    role: Math.round(roleScore * 100),
+    location: Math.round(locationScore * 100),
+    type: Math.round(typeScore * 100),
+    evidence: Math.round(evidenceScore * 100)
+  };
   const reasons = [];
   if (matchedSkills.length) reasons.push(`Khớp ${matchedSkills.length}/${jobSkills.length} kỹ năng${matchedSkills.length === 1 ? '' : ' yêu cầu'}: ${matchedSkills.slice(0, 5).join(', ')}.`);
   if (roleHits.length) reasons.push(`Định hướng/ngành học gần với vị trí ${job.title}.`);
   if (locationScore >= 0.8) reasons.push(`Địa điểm hoặc hình thức làm việc phù hợp (${job.location || job.workMode || 'linh hoạt'}).`);
   if (evidenceScore >= 0.8) reasons.push('Hồ sơ có thông tin dự án, kinh nghiệm hoặc kỹ năng đã phân tích từ CV.');
   if (missingSkills.length) reasons.push(`Có thể bổ sung: ${missingSkills.slice(0, 4).join(', ')}.`);
-  return { score: Math.max(0, Math.min(100, score)), matchedSkills, missingSkills, reasons: reasons.slice(0, 5) };
+  return { score: Math.max(0, Math.min(100, score)), breakdown, matchedSkills, missingSkills, reasons: reasons.slice(0, 5) };
 }
 
 function candidateScore(user, job, db) { return scorePair(user.profile, job, cvData(db, user.id)); }
@@ -44,7 +51,7 @@ function studentMatches(db, user) {
   const blockedCompanies = new Set(user.blockedCompanyIds || []);
   return liveJobs(db).filter(job => !alreadyApplied.has(job.id) && !blockedCompanies.has(job.companyId)).map(job => ({ job, company: db.companies.find(company => company.id === job.companyId), match: candidateScore(user, job, db) }))
     .filter(item => item.match.score >= 35).sort((a, b) => b.match.score - a.match.score).slice(0, 30)
-    .map(({ job, company, match }) => ({ id: job.id, slug: job.slug, title: job.title, company: company?.name || 'Doanh nghiệp', companyVerified: company?.verificationStatus === 'verified', location: job.location, workMode: job.workMode, type: job.type, salaryMin: job.salaryMin, salaryMax: job.salaryMax, skills: values(job.skillCriteria || job.skills), publishedAt: job.publishedAt, score: match.score, matchedSkills: match.matchedSkills, missingSkills: match.missingSkills, reasons: match.reasons, href: `/jobs/${encodeURIComponent(job.slug || 'viec-lam')}--${encodeURIComponent(job.id)}` }));
+    .map(({ job, company, match }) => ({ id: job.id, companyId: job.companyId, companySlug: company?.slug || '', slug: job.slug, title: job.title, company: company?.name || 'Doanh nghiệp', companyVerified: company?.verificationStatus === 'verified', location: job.location, workMode: job.workMode, type: job.type, salaryMin: job.salaryMin, salaryMax: job.salaryMax, skills: values(job.skillCriteria || job.skills), publishedAt: job.publishedAt, score: match.score, breakdown: match.breakdown, matchedSkills: match.matchedSkills, missingSkills: match.missingSkills, reasons: match.reasons, href: `/jobs/${encodeURIComponent(job.slug || 'viec-lam')}--${encodeURIComponent(job.id)}` }));
 }
 function employerMatches(db, user) {
   const company = companyFor(db, user); if (!company) return [];
@@ -175,6 +182,280 @@ async function modelChatReply(db, user, message, externalConsent, history = []) 
     return { reply: chatReply(db, user, message), mode: 'contextual', fallbackReason };
   }
 }
+function buildJdAutofill(input) {
+  const title = text(input.title, 120) || 'Nhân viên Chuyên môn';
+  const q = norm(`${title} ${input.industry || ''}`);
+  const isIntern = /(thuc tap|intern|fresher|sinh vien|hoc viec|phu viec)/.test(q) || norm(input.type) === 'thuc tap';
+
+  let industry = text(input.industry, 120) || '';
+  let skills = [
+    `Nghiệp vụ ${title} | required | 40`,
+    'Tuân thủ quy trình & an toàn lao động | required | 30',
+    'Phối hợp nhóm & giao tiếp | preferred | 15',
+    'Làm việc có trách nhiệm, đúng tiến độ | preferred | 15'
+  ];
+  let duties = [
+    `Thực hiện các công việc chuyên môn hằng ngày của vị trí ${title} theo đúng quy trình và tiêu chuẩn chất lượng của đơn vị.`,
+    'Kiểm tra dụng cụ, trang thiết bị hoặc hồ sơ công việc trước và sau ca làm việc; đảm bảo an toàn và vệ sinh nơi làm việc.',
+    'Phối hợp chặt chẽ với quản lý trực tiếp và các bộ phận liên quan để xử lý phát sinh và hoàn thành định mức/mục tiêu công việc.'
+  ];
+  let reqs = [
+    isIntern ? `Sinh viên thực tập hoặc người học việc định hướng theo nghề ${title}; chăm chỉ, ham học hỏi thực tế.` : `Có kiến thức thực tế, tay nghề hoặc kinh nghiệm làm việc liên quan đến vị trí ${title}.`,
+    'Sức khỏe phù hợp với tính chất công việc, tác phong nghiêm túc, trung thực và tuân thủ nội quy an toàn.',
+    'Chủ động phối hợp trong ca/nhóm làm việc và báo cáo kịp thời khi có tình huống bất thường.'
+  ];
+  let benefits = [
+    isIntern ? '• Phụ cấp thực tập/học việc rõ ràng hằng tháng, hỗ trợ hướng dẫn thực hành trực tiếp.' : '• Thu nhập ổn định kèm phụ cấp theo ca/năng suất, xét thưởng và tăng lương định kỳ.',
+    '• Đầy đủ chế độ bảo hiểm, trang bị bảo hộ/công cụ làm việc đạt chuẩn theo quy định.',
+    '• Môi trường làm việc tôn trọng, đào tạo bài bản quy trình nghiệp vụ và cơ hội gắn bó lâu dài.'
+  ];
+  let processText = 'Vòng 1: Tiếp nhận hồ sơ & trao đổi nhanh qua điện thoại → Vòng 2: Phỏng vấn trực tiếp / kiểm tra tay nghề thực tế → Vòng 3: Thống nhất chế độ & nhận việc.';
+
+  if (/(dao mo|khai khoang|khai thac mo|dia chat|khoan no|ham lo|lo thien|quang|mo than|mo da|trac dia)/.test(q)) {
+    industry ||= 'Khai khoáng & Địa chất';
+    skills = [
+      'An toàn lao động khai thác mỏ | required | 40',
+      'Vận hành thiết bị / công cụ khai khoáng | required | 30',
+      'Đọc sơ đồ vỉa quặng / địa chất cơ bản | preferred | 15',
+      'Sơ cấp cứu & phòng chống cháy nổ | preferred | 15'
+    ];
+    duties = [
+      `Thực hiện công tác khai thác, đào mở vỉa hoặc vận hành thiết bị chuyên dụng tại khu vực mỏ cho vị trí ${title} theo lệnh sản xuất.`,
+      'Kiểm tra nghiêm ngặt điều kiện an toàn hầm lò/khai trường (chống lò, thông gió, khí mỏ, thiết bị bảo hộ) trước và trong suốt ca làm việc.',
+      'Phân loại, bốc xúc và phối hợp tổ vận tải chuyển khoáng sản/đất đá về bãi tập kết đúng quy chuẩn kỹ thuật và bảo vệ môi trường.'
+    ];
+    reqs = [
+      'Đảm bảo sức khỏe tốt để làm việc tại khai trường/mỏ; ưu tiên ứng viên từng làm trong ngành khai khoáng, công trình ngầm hoặc vận hành máy công trình.',
+      'Nắm vững hoặc sẵn sàng tham gia huấn luyện bắt buộc về an toàn vệ sinh lao động, phòng chống cháy nổ trong khai thác mỏ.',
+      'Tính kỷ luật cao, tuyệt đối tuân thủ hiệu lệnh an toàn của chỉ huy ca/đội trưởng.'
+    ];
+    benefits = [
+      '• Thu nhập theo sản lượng + phụ cấp độc hại/nặng nhọc, phụ cấp ăn ca định lượng cao và chỗ ở nội trú (nếu ở xa).',
+      '• Cấp phát 100% đồ bảo hộ lao động chuyên dụng đạt chuẩn, khám sức khỏe định kỳ và đóng BHXH đầy đủ.',
+      '• Thưởng chuyên cần, thưởng an toàn ca kíp và đào tạo nâng bậc thợ/chứng chỉ vận hành máy.'
+    ];
+  } else if (/(xay dung|kien truc|cong trinh|cau duong|giam sat thi cong|du toan|autocad|bim|tho ho|phu ho|co pha)/.test(q)) {
+    industry ||= 'Xây dựng & Kiến trúc';
+    skills = ['Đọc bản vẽ kỹ thuật xây dựng | required | 35', 'An toàn công trường | required | 30', 'AutoCAD / Dự toán | preferred | 20', 'Giám sát tiến độ thi công | preferred | 15'];
+    duties = [
+      `Triển khai thi công, bóc tách khối lượng hoặc giám sát hạng mục tại công trường cho vị trí ${title}.`,
+      'Kiểm soát chất lượng vật tư, tiến độ từng tổ đội và đảm bảo tuân thủ quy định an toàn lao động trên công trường.',
+      'Ghi nhật ký thi công, nghiệm thu hạng mục và phối hợp ban chỉ huy công trình xử lý vướng mắc kỹ thuật.'
+    ];
+  } else if (/(co khi|dien cong nghiep|dien tu|tu dong hoa|plc|cnc|bao tri|nha may|san xuat|van hanh may|tho han|tho tien|tho moc|xuong go|che bien go|bao bi|may mac|da giay|qc san xuat|kcs)/.test(q)) {
+    industry ||= 'Cơ khí, Sản xuất & Gia công';
+    skills = ['Vận hành máy / Tay nghề kỹ thuật | required | 35', 'Kiểm tra chất lượng sản phẩm (QC/KCS) | required | 30', 'An toàn lao động & 5S nhà xưởng | preferred | 20', 'Đọc thông số / bản vẽ kỹ thuật | preferred | 15'];
+    duties = [
+      `Thực hiện gia công, vận hành máy móc, lắp ráp hoặc kiểm tra chất lượng sản phẩm tại xưởng cho vị trí ${title}.`,
+      'Kiểm soát thông số kỹ thuật, nguyên vật liệu đầu vào – đầu ra và xử lý kịp thời sai lỗi trên chuyền sản xuất.',
+      'Thực hiện nghiêm tiêu chuẩn 5S, an toàn lao động nhà xưởng và bảo dưỡng công cụ định kỳ.'
+    ];
+  } else if (/(bac si|dieu duong|y ta|duoc si|nha khoa|xet nghiem|y te|thu y|cham soc suc khoe)/.test(q)) {
+    industry ||= 'Y tế, Dược & Chăm sóc sức khỏe';
+    skills = ['Chuyên môn Y/Dược & quy trình vô khuẩn | required | 40', 'Chăm sóc & tư vấn người bệnh | required | 30', 'Quản lý hồ sơ bệnh án / đơn thuốc | preferred | 15', 'Xử trí tình huống cấp cứu cơ bản | preferred | 15'];
+    duties = [
+      `Thực hiện thăm khám, điều dưỡng, cấp phát tư vấn thuốc hoặc hỗ trợ chuyên môn cho vị trí ${title} theo đúng phác đồ/quy chuẩn ngành y tế.`,
+      'Theo dõi sát tình trạng khách hàng/bệnh nhân, ghi nhận đầy đủ thông tin vào hồ sơ chuyên môn.',
+      'Đảm bảo quy trình kiểm soát nhiễm khuẩn, bảo quản thuốc/vật tư y tế và tư vấn tận tâm.'
+    ];
+  } else if (/(giao vien|giang vien|tro giang|gia su|dao tao|mam non|tieng anh|ielts)/.test(q)) {
+    industry ||= 'Giáo dục & Đào tạo';
+    skills = ['Kỹ năng sư phạm & truyền đạt | required | 40', 'Soạn giáo án & đánh giá học viên | required | 30', 'Quản lý lớp học | preferred | 15', 'Giao tiếp phụ huynh / học viên | preferred | 15'];
+    duties = [
+      `Chuẩn bị giáo án, học liệu và trực tiếp giảng dạy/hướng dẫn học viên cho vị trí ${title}.`,
+      'Theo dõi mức độ tiếp thu, chấm chữa bài và phản hồi tiến bộ định kỳ cho từng học viên.',
+      'Phối hợp bộ phận học vụ cải tiến phương pháp giảng dạy sinh động, lấy người học làm trung tâm.'
+    ];
+  } else if (/(ke toan|kiem toan|tai chinh|ngan hang|tin dung|thue|thu ngan)/.test(q)) {
+    industry ||= 'Tài chính, Kế toán & Ngân hàng';
+    skills = ['Nghiệp vụ Kế toán / Tài chính | required | 40', 'Excel & phần mềm kế toán (MISA/SAP) | required | 30', 'Kê khai thuế & đối chiếu chứng từ | preferred | 15', 'Cẩn thận, bảo mật số liệu | preferred | 15'];
+    duties = [
+      `Kiểm tra tính hợp lệ của hóa đơn, chứng từ và hạch toán nghiệp vụ phát sinh cho vị trí ${title}.`,
+      'Đối chiếu công nợ, quản lý thu chi/ngân quỹ và lập báo cáo tài chính, báo cáo thuế đúng kỳ hạn.',
+      'Lưu trữ chứng từ khoa học và phối hợp giải trình số liệu khi có yêu cầu kiểm tra.'
+    ];
+  } else if (/(dau bep|phu bep|pha che|barista|phuc vu|nha hang|khach san|le tan|du lich|huong dan vien|buong phong)/.test(q)) {
+    industry ||= 'Nhà hàng, Khách sạn & Du lịch';
+    skills = ['Nghiệp vụ F&B / Khách sạn | required | 40', 'Vệ sinh an toàn thực phẩm | required | 30', 'Phục vụ & giao tiếp khách hàng | preferred | 15', 'Làm việc theo ca linh hoạt | preferred | 15'];
+    duties = [
+      `Thực hiện chế biến/pha chế hoặc đón tiếp, phục vụ khách hàng theo tiêu chuẩn chất lượng của vị trí ${title}.`,
+      'Kiểm soát nguyên vật liệu, hạn sử dụng và tuân thủ nghiêm ngặt vệ sinh an toàn thực phẩm tại khu vực quầy/bếp.',
+      'Phối hợp nhịp nhàng cùng đồng nghiệp trong giờ cao điểm để mang lại trải nghiệm hài lòng cho thực khách.'
+    ];
+  } else if (/(logistics|xuat nhap khau|kho|tai xe|lai xe|giao hang|thu mua|chuoi cung ung|boc xep)/.test(q)) {
+    industry ||= 'Logistics, Kho vận & Chuỗi cung ứng';
+    skills = ['Quản lý kho / Điều phối vận tải | required | 40', 'Kiểm đếm chứng từ xuất nhập | required | 30', 'An toàn giao thông / hàng hóa | preferred | 15', 'Sử dụng phần mềm kho / Excel | preferred | 15'];
+    duties = [
+      `Thực hiện tiếp nhận, kiểm đếm, sắp xếp hàng hóa hoặc vận chuyển giao nhận đúng tuyến cho vị trí ${title}.`,
+      'Đối chiếu phiếu xuất/nhập kho, biên bản bàn giao và đảm bảo hàng hóa nguyên đai kiện, đúng tiến độ.',
+      'Kiểm kê định kỳ và phối hợp bộ phận điều vận tối ưu lộ trình, chi phí lưu kho.'
+    ];
+  } else if (/(kinh doanh|sales|ban hang|tu van|cham soc khach hang|cskh|telesales|bat dong san)/.test(q)) {
+    industry ||= 'Kinh doanh & Chăm sóc khách hàng';
+    skills = ['Tư vấn & đàm phán thương lượng | required | 40', 'Chăm sóc khách hàng & xử lý từ chối | required | 30', 'Quản lý danh sách khách hàng (CRM) | preferred | 15', 'Giao tiếp thuyết phục | preferred | 15'];
+    duties = [
+      `Tìm kiếm, tiếp cận và tư vấn giải pháp/sản phẩm phù hợp với nhu cầu khách hàng cho vị trí ${title}.`,
+      'Báo giá, theo dõi tiến trình thương thảo hợp đồng và đồng hành hỗ trợ khách hàng sau bán.',
+      'Cập nhật dữ liệu khách hàng lên hệ thống CRM và phối hợp đạt mục tiêu doanh số của đội ngũ.'
+    ];
+  } else if (/(nhan su|hr|hanh chinh|luat|phap che|van thu)/.test(q)) {
+    industry ||= 'Nhân sự, Hành chính & Pháp chế';
+    skills = ['Nghiệp vụ Nhân sự / Hành chính | required | 35', 'Luật Lao động & BHXH cơ bản | required | 30', 'Giao tiếp & tổ chức công việc | preferred | 20', 'Tin học văn phòng | preferred | 15'];
+    duties = [
+      `Triển khai công tác tuyển dụng, chấm công, chế độ phúc lợi hoặc quản trị hành chính văn phòng cho vị trí ${title}.`,
+      'Soạn thảo văn bản, hợp đồng, lưu trữ hồ sơ nhân sự và hướng dẫn hội nhập cho nhân viên mới.',
+      'Xây dựng môi trường làm việc gắn kết và đảm bảo tuân thủ quy định pháp luật lao động.'
+    ];
+  } else if (/(nong nghiep|thuc pham|moi truong|chan nuoi|trong trot|thuy san|cong nghe sinh hoc)/.test(q)) {
+    industry ||= 'Nông nghiệp, Thực phẩm & Môi trường';
+    skills = ['Kỹ thuật chuyên ngành Nông nghiệp / Thực phẩm | required | 40', 'Kiểm soát chất lượng & an toàn sinh học | required | 30', 'Theo dõi mẫu & ghi chép hiện trường | preferred | 15', 'Làm việc thực địa / nhà xưởng | preferred | 15'];
+    duties = [
+      `Theo dõi quy trình canh tác, chăn nuôi, chế biến thực phẩm hoặc quan trắc môi trường cho vị trí ${title}.`,
+      'Kiểm tra các chỉ tiêu kỹ thuật, vệ sinh an toàn và phòng ngừa dịch bệnh/ô nhiễm theo tiêu chuẩn.',
+      'Ghi nhận số liệu thực tế và đề xuất biện pháp nâng cao năng suất, chất lượng đầu ra.'
+    ];
+  } else if (/(frontend|react|vue|angular|giao dien web|web ui)/.test(q)) {
+    industry ||= 'Công nghệ thông tin';
+    skills = ['JavaScript | required | 30', 'React | required | 30', 'TypeScript | preferred | 20', 'HTML/CSS | required | 20'];
+    duties = [
+      'Xây dựng giao diện web tương tác mượt mà, chuẩn responsive và tối ưu hiệu năng hiển thị trên nhiều thiết bị.',
+      'Kết nối REST API với đội ngũ Backend, kiểm soát trạng thái dữ liệu và xử lý thông báo lỗi thân thiện.',
+      'Đảm bảo khả năng truy cập (accessibility), tính nhất quán của Design System và chất lượng mã nguồn.'
+    ];
+    processText = 'Vòng 1: Sàng lọc CV (48h) → Vòng 2: Phỏng vấn kỹ thuật & bài tập UI ngắn → Vòng 3: Trao đổi đội ngũ & gửi Offer.';
+  } else if (/(backend|node\.?js|\bjava\b|spring|golang|lap trinh go|python|dotnet|\.net|\bphp\b|rest api|lap trinh vien|developer|software engineer|ky su phan mem)/.test(q)) {
+    industry ||= 'Công nghệ thông tin';
+    const lang = /\bjava\b/.test(q) ? 'Java' : /python/.test(q) ? 'Python' : /golang|lap trinh go/.test(q) ? 'Golang' : 'Node.js';
+    skills = [`${lang} | required | 35`, 'SQL | required | 25', 'REST API | required | 25', 'Docker | preferred | 15'];
+    duties = [
+      `Thiết kế, xây dựng và tối ưu các dịch vụ phần mềm/API cho vị trí ${title}.`,
+      'Thiết kế lược đồ cơ sở dữ liệu, tối ưu truy vấn và đảm bảo an toàn phân quyền dữ liệu.',
+      'Viết kiểm thử tự động (integration/unit test), theo dõi log vận hành và xử lý sự cố hiệu năng.'
+    ];
+    processText = 'Vòng 1: Sàng lọc CV (48h) → Vòng 2: Phỏng vấn chuyên môn kỹ thuật → Vòng 3: Trao đổi văn hóa & gửi Offer.';
+  } else if (/(fullstack|full stack)/.test(q)) {
+    industry ||= 'Công nghệ thông tin';
+    skills = ['JavaScript | required | 25', 'React | required | 25', 'Node.js | required | 25', 'PostgreSQL | preferred | 25'];
+    duties = [
+      'Phát triển trọn vẹn tính năng từ giao diện người dùng (Frontend) đến API và cơ sở dữ liệu (Backend).',
+      'Tham gia thiết kế kiến trúc mô-đun, tối ưu tốc độ phản hồi và bảo mật luồng xác thực.',
+      'Phối hợp kiểm thử đầu-cuối (E2E) và triển khai bản phát hành ổn định.'
+    ];
+  } else if (/(\bdata\b|phan tich du lieu|ky su du lieu|power bi|business intelligence|data analyst|data analytics)/.test(q)) {
+    industry ||= 'Dữ liệu & Phân tích';
+    skills = ['SQL | required | 35', 'Python | required | 25', 'Power BI | preferred | 20', 'Excel | required | 20'];
+    duties = [
+      'Thu thập, làm sạch và chuẩn hóa dữ liệu nghiệp vụ từ nhiều nguồn phục vụ phân tích chuyên sâu.',
+      'Xây dựng dashboard trực quan hóa chỉ số KPI và báo cáo định kỳ cho các bộ phận vận hành/sản phẩm.',
+      'Phát hiện xu hướng, điểm nghẽn chuyển đổi và đề xuất khuyến nghị dựa trên số liệu thực chứng.'
+    ];
+  } else if (/(\bai\b|machine learning|\bml\b|nlp|computer vision|tri tue nhan tao)/.test(q)) {
+    industry ||= 'Trí tuệ nhân tạo';
+    skills = ['Python | required | 35', 'Machine Learning | required | 30', 'SQL | preferred | 20', 'Docker | preferred | 15'];
+    duties = [
+      'Chuẩn bị tập dữ liệu huấn luyện/đánh giá, thử nghiệm mô hình AI/ML và đo lường độ chính xác khách quan.',
+      'Tích hợp mô hình hoặc dịch vụ LLM/Embedding vào pipeline sản phẩm với độ trễ thấp.',
+      'Theo dõi chất lượng gợi ý thực tế và cải tiến thuật toán định kỳ.'
+    ];
+  } else if (/(qa tester|software tester|tester|kiem thu phan mem|automation test|manual test)/.test(q)) {
+    industry ||= 'Công nghệ thông tin';
+    skills = ['Testing | required | 35', 'SQL | required | 25', 'Playwright | preferred | 20', 'Git | preferred | 20'];
+    duties = [
+      'Phân tích tài liệu yêu cầu, thiết kế kịch bản kiểm thử (Test Case/Checklist) bao phủ luồng chính và ngoại lệ.',
+      'Thực hiện kiểm thử chức năng, API và hồi quy; ghi nhận lỗi rõ ràng kèm bước tái hiện chi tiết.',
+      'Phối hợp cùng lập trình viên xác nhận bản vá và từng bước tự động hóa các kịch bản kiểm thử cốt lõi.'
+    ];
+  } else if (/(ui|ux|design|thiet ke|do hoa|graphic|noi that|dung phim|video)/.test(q)) {
+    industry ||= 'Thiết kế & Sáng tạo';
+    skills = ['Thiết kế chuyên môn (Figma / Adobe) | required | 40', 'Tư duy bố cục & thẩm mỹ | required | 35', 'Làm việc theo brief & tiến độ | preferred | 25'];
+    duties = [
+      `Nghiên cứu yêu cầu, lên ý tưởng concept và thực hiện sản phẩm thiết kế hoàn chỉnh cho vị trí ${title}.`,
+      'Đảm bảo tính nhất quán nhận diện thương hiệu, trải nghiệm trực quan và chất lượng xuất bản trên các kênh.',
+      'Tiếp nhận phản hồi, tinh chỉnh phương án và phối hợp chặt chẽ với các bộ phận triển khai.'
+    ];
+  } else if (/(marketing|seo|content|tiep thi|truyen thong|copywriter|\bpr\b)/.test(q)) {
+    industry ||= 'Marketing & Truyền thông';
+    skills = ['Content Marketing | required | 35', 'SEO / Digital Ads | required | 30', 'Phân tích hiệu quả chiến dịch | preferred | 20', 'Canva / Thiết kế cơ bản | preferred | 15'];
+    duties = [
+      'Lên kế hoạch và sản xuất nội dung truyền thông đa kênh phù hợp với chân dung khách hàng mục tiêu.',
+      'Tối ưu hiệu quả tiếp cận, theo dõi lưu lượng và tỷ lệ chuyển đổi của từng chiến dịch.',
+      'Phối hợp cùng bộ phận thiết kế và kinh doanh triển khai các chương trình thu hút khách hàng mới.'
+    ];
+  } else {
+    industry ||= 'Đa ngành / Vận hành & Dịch vụ';
+  }
+
+  return {
+    industry,
+    level: text(input.level, 60) || (isIntern ? 'Thực tập / Học việc' : 'Nhân viên / Chuyên viên'),
+    experience: isIntern ? 'Không yêu cầu kinh nghiệm (được đào tạo trực tiếp)' : 'Ưu tiên có kinh nghiệm thực tế từ 6 tháng trở lên ở công việc tương đương',
+    target: isIntern ? 'Sinh viên thực tập hoặc người mới bắt đầu theo nghề' : 'Ứng viên có tay nghề/chuyên môn phù hợp và gắn bó lâu dài',
+    description: duties.map(line => `• ${line}`).join('\n'),
+    requirements: reqs.map(line => `• ${line}`).join('\n'),
+    benefits: benefits.join('\n'),
+    recruitmentProcess: processText,
+    skillCriteria: skills.join('\n')
+  };
+}
+
+async function generateJdAutofill(input, externalConsent) {
+  const fallback = buildJdAutofill(input);
+  if (!process.env.OPENAI_API_KEY || !externalConsent) {
+    return { structured: fallback, suggestion: fallback.description, mode: 'contextual' };
+  }
+  try {
+    const endpoint = process.env.OPENAI_API_URL || 'https://api.openai.com/v1/chat/completions';
+    const systemPrompt = [
+      'Bạn là chuyên gia tuyển dụng đa ngành nghề tại Việt Nam.',
+      'Nhiệm vụ: Tạo nội dung tin tuyển dụng (JD) tiếng Việt chuẩn xác 100% với ĐÚNG NGÀNH NGHỀ của chức danh được cung cấp (ví dụ: đào mỏ/khai khoáng, xây dựng, cơ khí, đầu bếp, y tế, kế toán, lái xe, giáo viên, nông nghiệp, hoặc CNTT...).',
+      'TUYỆT ĐỐI KHÔNG đưa kỹ năng hay thuật ngữ CNTT (như JavaScript, SQL, Git, API, code, phần mềm) vào các nghề không phải CNTT.',
+      'Trả về DUY NHẤT một đối tượng JSON hợp lệ (không bọc markdown, không lời dẫn) gồm đúng các khóa sau:',
+      '{"industry":"Tên lĩnh vực ngành nghề","level":"Cấp bậc phù hợp","experience":"Yêu cầu kinh nghiệm","target":"Đối tượng tuyển dụng","description":"• Nhiệm vụ 1\\n• Nhiệm vụ 2\\n• Nhiệm vụ 3","requirements":"• Yêu cầu 1\\n• Yêu cầu 2\\n• Yêu cầu 3","benefits":"• Quyền lợi 1\\n• Quyền lợi 2\\n• Quyền lợi 3","recruitmentProcess":"Các bước tuyển dụng ngắn gọn","skillCriteria":"Kỹ năng 1 | required | 40\\nKỹ năng 2 | required | 30\\nKỹ năng 3 | preferred | 15\\nKỹ năng 4 | preferred | 15"}',
+      'Lưu ý: skillCriteria bắt buộc có ít nhất 1 dòng chứa "| required |". Không thêm tiêu chí phân biệt giới tính/tuổi tác hay thu phí.'
+    ].join(' ');
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      signal: AbortSignal.timeout(15_000),
+      headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: process.env.OPENAI_MODEL || 'openai/gpt-oss-120b',
+        temperature: 0.35,
+        max_tokens: 900,
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: JSON.stringify({ title: input.title, industry: input.industry, level: input.level, type: input.type, location: input.location }) }
+        ]
+      })
+    });
+    if (!response.ok) throw new Error(`LLM HTTP ${response.status}`);
+    const data = await response.json();
+    const rawContent = String(data.choices?.[0]?.message?.content || '').trim();
+    const jsonMatch = rawContent.match(/\{[\s\S]*\}/);
+    if (!jsonMatch) throw new Error('Invalid JSON from LLM');
+    const parsed = JSON.parse(jsonMatch[0]);
+    const cleanMulti = (val, limit = 3000) => {
+      const str = Array.isArray(val) ? val.join('\n') : String(val ?? '');
+      return str.replace(/\r\n/g, '\n').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, ' ').trim().slice(0, limit);
+    };
+    const descVal = cleanMulti(parsed.description, 4000);
+    const skillVal = cleanMulti(parsed.skillCriteria, 1000);
+    const structured = {
+      industry: text(parsed.industry, 120) || fallback.industry,
+      level: text(parsed.level, 60) || fallback.level,
+      experience: text(parsed.experience, 100) || fallback.experience,
+      target: text(parsed.target, 100) || fallback.target,
+      description: descVal.length >= 35 ? descVal : fallback.description,
+      requirements: cleanMulti(parsed.requirements, 3000) || fallback.requirements,
+      benefits: cleanMulti(parsed.benefits, 2000) || fallback.benefits,
+      recruitmentProcess: cleanMulti(parsed.recruitmentProcess, 1000) || fallback.recruitmentProcess,
+      skillCriteria: skillVal.includes('|') ? skillVal : fallback.skillCriteria
+    };
+    return { structured, suggestion: structured.description, mode: 'generative' };
+  } catch {
+    return { structured: fallback, suggestion: fallback.description, mode: 'contextual' };
+  }
+}
+
 function localDraft(role, task, input) {
   if (role === 'employer' && task === 'job_description') {
     const title = text(input.title, 120); const industry = text(input.industry, 120); const level = text(input.level, 80);
@@ -265,6 +546,13 @@ module.exports = {
   handleRequest(req, res, url, user, { db, save, audit }) {
     if (!url.pathname.startsWith('/api/sprint5/')) return null;
     db.matchEvents ||= []; db.notifications ||= []; db.emailOutbox ||= [];
+    const jobMatchRoute = url.pathname.match(/^\/api\/sprint5\/job-match\/([\w-]+)$/);
+    if (req.method === 'GET' && jobMatchRoute) {
+      if (!user || user.role !== 'student') return respond(res, user ? 403 : 401, { error: 'Chỉ sinh viên đăng nhập mới xem được phân tích độ khớp cá nhân.' });
+      const job = (db.jobs || []).find(item => item.id === jobMatchRoute[1] && item.status === 'published');
+      if (!job) return respond(res, 404, { error: 'Không tìm thấy tin tuyển dụng.' });
+      return respond(res, 200, { match: candidateScore(user, job, db) });
+    }
     if (req.method === 'GET' && url.pathname === '/api/sprint5/matches') {
       if (!user) return respond(res, 401, { error: 'Đăng nhập để xem gợi ý phù hợp.' });
       if (user.role === 'student') return respond(res, 200, { role: user.role, matches: studentMatches(db, user), profileComplete: Boolean(user.profile?.skills?.length && user.profile?.visibility === 'public') });
@@ -293,10 +581,19 @@ module.exports = {
     if (req.method === 'POST' && url.pathname === '/api/sprint5/assist') {
       if (!user || !['student', 'employer'].includes(user.role)) return respond(res, user ? 403 : 401, { error: 'Đăng nhập bằng tài khoản sinh viên hoặc nhà tuyển dụng để dùng công cụ AI.' });
       return readLimitedBody(req).then(async body => {
-        const task = text(body.task, 40); const allowed = user.role === 'employer' ? ['job_description', 'jd_check'] : ['cv_bullet', 'cv_summary', 'cover_letter'];
+        const task = text(body.task, 40); const allowed = user.role === 'employer' ? ['job_description', 'jd_check', 'jd_autofill'] : ['cv_bullet', 'cv_summary', 'cover_letter'];
         if (!allowed.includes(task)) return respond(res, 400, { error: 'Tác vụ không dành cho vai trò tài khoản này.' });
         const input = {};
-        for (const key of ['title', 'industry', 'level', 'responsibilities', 'existingDescription', 'requirements', 'skills', 'benefits', 'salaryText', 'content', 'project', 'targetRole', 'company', 'motivation', 'senderName', 'actions', 'result', 'evidence']) input[key] = text(body[key], ['responsibilities', 'existingDescription', 'actions', 'content'].includes(key) ? 3000 : 800);
+        for (const key of ['title', 'industry', 'level', 'type', 'workMode', 'location', 'responsibilities', 'existingDescription', 'requirements', 'skills', 'benefits', 'salaryText', 'content', 'project', 'targetRole', 'company', 'motivation', 'senderName', 'actions', 'result', 'evidence']) input[key] = text(body[key], ['responsibilities', 'existingDescription', 'actions', 'content'].includes(key) ? 3000 : 800);
+        if (task === 'jd_autofill') {
+          if (input.title.length < 2) return respond(res, 400, { error: 'Hãy nhập chức danh công việc (từ 2 ký tự) trước khi dùng AI tự điền.' });
+          const latestConsent = [...(db.consents || [])].reverse().find(item => item.userId === user.id && item.purpose === 'ai_assistant_external' && item.version === 'sprint5-1.0');
+          // Job title draft contains no personal/candidate PII; allow configured LLM unless explicitly unchecked or revoked
+          const allowExternal = body.externalConsent !== false && latestConsent?.granted !== false;
+          const resData = await generateJdAutofill(input, allowExternal);
+          audit?.(user.id, 'ai.jd_autofill', 'ai_assistant');
+          return respond(res, 200, resData);
+        }
         if (task === 'job_description' && input.title.length < 4) return respond(res, 400, { error: 'Nhập chức danh từ 4 ký tự trở lên trước khi tạo gợi ý.' });
         if (task === 'job_description' && !input.responsibilities && !input.existingDescription && !input.requirements && !input.skills) return respond(res, 400, { error: 'Thêm ít nhất nhiệm vụ, kỹ năng hoặc mô tả cũ để bản nháp sát với công việc thật.' });
         if (task === 'jd_check' && !input.content) return respond(res, 400, { error: 'Nhập nội dung JD cần kiểm tra.' });
@@ -320,9 +617,10 @@ module.exports = {
       }));
     }
     if (req.method === 'GET' && url.pathname === '/api/sprint5/status') {
-      const consent = user && [...(db.consents || [])].reverse().find(item => item.userId === user.id && item.purpose === 'ai_assistant_external' && item.version === 'sprint5-1.0')?.granted === true;
+      const latestRecord = user && [...(db.consents || [])].reverse().find(item => item.userId === user.id && item.purpose === 'ai_assistant_external' && item.version === 'sprint5-1.0');
+      const consent = latestRecord?.granted === true;
       const generativeAvailable = Boolean(process.env.OPENAI_API_KEY); const endpoint = process.env.OPENAI_API_URL || 'https://api.openai.com/v1/chat/completions';
-      return respond(res, 200, { matching: 'active', assistant: generativeAvailable && consent ? 'generative' : 'contextual', generativeAvailable, externalAiConsented: Boolean(consent), provider: endpoint.includes('groq.com') ? 'Groq' : 'AI ngoài', model: process.env.OPENAI_MODEL || 'openai/gpt-oss-120b', refreshSeconds: 60 });
+      return respond(res, 200, { matching: 'active', assistant: generativeAvailable && consent ? 'generative' : 'contextual', generativeAvailable, externalAiConsented: Boolean(consent), externalAiRevoked: latestRecord?.granted === false, provider: endpoint.includes('groq.com') ? 'Groq' : 'AI ngoài', model: process.env.OPENAI_MODEL || 'openai/gpt-oss-120b', refreshSeconds: 60 });
     }
     return respond(res, 404, { error: 'Không tìm thấy endpoint Sprint 5.' });
   },

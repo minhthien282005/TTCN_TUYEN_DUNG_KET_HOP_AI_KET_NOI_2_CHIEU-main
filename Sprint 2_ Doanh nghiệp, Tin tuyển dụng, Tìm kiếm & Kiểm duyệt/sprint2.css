@@ -12,4 +12,14 @@
 .s2-pending-hint{color:#8b5e14!important;font-weight:600}
 .s2-status.needs_changes{background:#fff3dc;color:#8b5e14}
 .s2-badge-count{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:24px;padding:0 8px;border-radius:999px;background:#23543c;color:#fff;font-size:12px;font-weight:700;margin-left:8px}
+.s2-ai-copilot{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-top:16px;padding:15px 18px;border-radius:14px;background:linear-gradient(135deg,#f0fdf4,#eff6ff);border:1px solid #bbf7d0}
+.s2-ai-copilot strong{display:block;color:#14532d;font-size:14.5px;margin-bottom:3px}
+.s2-ai-copilot p{margin:0;color:#475569;font-size:13px;line-height:1.5}
+.s2-ai-consent-row{display:inline-flex!important;align-items:center;gap:6px;margin-top:6px;font-size:12px;font-weight:600;color:#1e40af;cursor:pointer}
+.s2-ai-consent-row input{width:15px!important;height:15px!important;min-height:15px!important;margin:0}
+.s2-ai-copilot-actions{display:flex;gap:8px;flex-wrap:wrap}
+.s2-ai-consent-row:not([hidden]){display:inline-flex;align-items:center;gap:6px;margin-top:7px;font-size:12.5px;font-weight:600;color:#1e40af;cursor:pointer}
+.s2-ai-consent-row[hidden]{display:none!important}
+.s2-ai-consent-row input{width:15px!important;height:15px!important;min-height:0!important;margin:0}
+.s2-ai-review{margin-top:12px;padding:14px 16px;border-radius:12px;background:#f8fafc;border:1px solid #cbd5e1;color:#1e293b;font-size:13.5px;line-height:1.65;white-space:pre-line}
 @media(max-width:760px){.s2-quick-company-grid{grid-template-columns:1fr}}

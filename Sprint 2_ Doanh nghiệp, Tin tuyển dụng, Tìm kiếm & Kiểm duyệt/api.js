@@ -10,7 +10,7 @@ const execFileAsync = promisify(execFile);
 const text = (value, max = 3000) => String(value ?? '').trim().slice(0, max);
 const list = (value, max = 20, length = 60) => Array.isArray(value) ? [...new Set(value.map(item => text(item, length)).filter(Boolean))].slice(0, max) : [];
 const respond = (res, code, body) => { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(body)); };
-const slug = value => text(value, 100).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const slug = value => text(value, 100).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const jobTypes = ['Thực tập', 'Toàn thời gian', 'Bán thời gian', 'Freelance', 'Hợp đồng'];
 const workModes = ['Tại văn phòng', 'Kết hợp', 'Từ xa'];
 const skillImportance = ['required', 'preferred'];
@@ -65,7 +65,7 @@ function fuzzyTokenMatch(token, haystack) {
   });
 }
 function publicCompany(company) { return company ? ({ id: company.id, name: company.name, slug: company.slug, website: company.website, description: company.description, industry: company.industry, location: company.location, size: company.size, verified: company.verificationStatus === 'verified', branches: company.branches || [], culture: company.culture || '', benefits: company.benefits || [], socials: company.socials || [], mediaUrls: company.mediaUrls || [] }) : null; }
-const publicJob = (job, company, includeCompany = false) => ({ id: job.id, title: job.title, description: job.description, requirements: job.requirements || '', benefits: job.benefits || '', recruitmentProcess: job.recruitmentProcess || '', industry: job.industry, location: job.location, type: job.type, level: job.level || '', experience: job.experience || '', target: job.target || '', headcount: job.headcount || 1, workMode: job.workMode, salaryMin: job.salaryMin, salaryMax: job.salaryMax, skills: job.skillCriteria || job.skills || [], criteriaWeights: job.criteriaWeights || {}, publishedAt: job.publishedAt, expiresAt: job.expiresAt, company: includeCompany ? publicCompany(company) : (company?.name || 'Doanh nghiệp') });
+const publicJob = (job, company, includeCompany = false) => ({ id: job.id, companyId: job.companyId, title: job.title, description: job.description, requirements: job.requirements || '', benefits: job.benefits || '', recruitmentProcess: job.recruitmentProcess || '', industry: job.industry, location: job.location, type: job.type, level: job.level || '', experience: job.experience || '', target: job.target || '', headcount: job.headcount || 1, workMode: job.workMode, salaryMin: job.salaryMin, salaryMax: job.salaryMax, skills: job.skillCriteria || job.skills || [], criteriaWeights: job.criteriaWeights || {}, publishedAt: job.publishedAt, expiresAt: job.expiresAt, company: includeCompany ? publicCompany(company) : (company?.name || 'Doanh nghiệp') });
 function jobSkills(value) {
   const entries = Array.isArray(value) ? value.slice(0, 30) : [];
   return entries.map(item => {
@@ -168,6 +168,20 @@ module.exports = async function sprint2Api(req, res, url, user, { db, save, audi
       db.jobViews = [...other, ...current.sort((a, b) => b.viewedAt.localeCompare(a.viewedAt)).slice(0, 50)]; save();
     }
     return respond(res, 200, { job: publicJob(job, db.companies.find(item => item.id === job.companyId), true) });
+  }
+  const publicCompanyRoute = pathname.match(/^\/api\/companies\/([\w-]+)$/);
+  if (req.method === 'GET' && publicCompanyRoute) {
+    const key = publicCompanyRoute[1];
+    const company = db.companies.find(item => (item.id === key || item.slug === key) && item.verificationStatus === 'verified');
+    if (!company || (user?.role === 'student' && (user.blockedCompanyIds || []).includes(company.id))) {
+      return respond(res, 404, { error: 'Không tìm thấy hồ sơ doanh nghiệp công khai.' });
+    }
+    const counts = activeApplicationCounts(db);
+    const jobs = db.jobs
+      .filter(j => j.companyId === company.id && j.status === 'published' && hasOpenPositions(db, j, counts) && (!j.expiresAt || Date.parse(j.expiresAt) > Date.now()))
+      .sort((a, b) => (b.publishedAt || b.createdAt || '').localeCompare(a.publishedAt || a.createdAt || ''))
+      .map(j => publicJob(j, company));
+    return respond(res, 200, { company: publicCompany(company), jobs });
   }
   if (pathname === '/api/employer/company' && req.method === 'GET') {
     if (!user) return failAuth(); if (!employer()) return failRole();

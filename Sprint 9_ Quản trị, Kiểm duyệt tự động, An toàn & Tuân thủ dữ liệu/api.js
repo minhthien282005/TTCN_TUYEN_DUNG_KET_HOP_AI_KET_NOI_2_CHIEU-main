@@ -6,7 +6,7 @@ const send = (res, status, payload, headers = {}) => {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers });
   res.end(JSON.stringify(payload));
 };
-const normalize = value => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const normalize = value => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const safeFields = (item, fields) => Object.fromEntries(fields.filter(key => item?.[key] !== undefined).map(key => [key, item[key]]));
 const ACTIVE_JOB_STATES = new Set(['pending_review', 'published', 'needs_changes']);
 const duplicateKey = job => `${job.companyId || ''}\u0000${normalize(job.title)}`;

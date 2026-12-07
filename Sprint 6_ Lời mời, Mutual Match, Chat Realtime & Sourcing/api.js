@@ -4,7 +4,7 @@ const crypto = require('node:crypto');
 const { hasOpenPositions } = require('../Sprint 2_ Doanh nghiệp, Tin tuyển dụng, Tìm kiếm & Kiểm duyệt/job-capacity');
 
 const text = (value, max = 500) => String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max);
-const norm = value => text(value, 2000).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').toLowerCase();
+const norm = value => text(value, 2000).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase();
 const respond = (res, status, body) => { if (res.writableEnded) return; res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(body)); };
 const companyFor = (db, user) => (db.companies || []).find(item => item.ownerId === user.id);
 const userName = user => text(user?.profile?.fullName || user?.name || user?.email?.split('@')[0] || 'Thành viên', 100);

@@ -17,7 +17,7 @@
 
   function userIdentity(user) { return user ? `${user.id || user.email}:${user.role || ''}` : ''; }
   function allowedForRole(role, path) {
-    const publicPages = path === '/' || path === '/index.html' || path === '/jobs.html' || path === '/job.html' || path.startsWith('/jobs/');
+    const publicPages = path === '/' || path === '/index.html' || path === '/jobs.html' || path === '/job.html' || path === '/company.html' || path.startsWith('/jobs/');
     if (!role) return publicPages;
     const sharedAuth = publicPages || ['/matches.html', '/ai-tools.html', '/notifications.html', '/privacy.html', '/sprint9/privacy.html'].includes(path);
     if (role === 'student') return sharedAuth || ['/apply.html', '/cv.html', '/applications.html', '/my-jobs.html', '/network.html', '/interviews.html', '/sprint7/interviews.html', '/coach.html', '/sprint8/coach.html', '/recommendations.html', '/sprint10/recommendations.html'].includes(path);
@@ -51,6 +51,7 @@
     'Bảng việc làm': 'Job Board',
     'Theo dõi gợi ý AI': 'AI Ranking Quality', 'Quyền riêng tư': 'Privacy',
     'Đăng nhập': 'Sign in', 'Bắt đầu': 'Get started', 'Đăng xuất': 'Sign out',
+    'Đánh dấu đã đọc': 'Mark all read', 'Xem tất cả': 'View all', 'Chưa có thông báo mới.': 'No notifications yet.',
     'Xác nhận thao tác': 'Confirm action', 'Xác nhận': 'Confirm', 'Hủy': 'Cancel'
   };
   const tr = label => getLang() === 'en' ? (enMap[label] || label) : label;
@@ -85,7 +86,7 @@
   };
 
   function activeHref(user) {
-    if (pathname === '/jobs.html' || pathname === '/job.html' || pathname.startsWith('/jobs/') || pathname === '/apply.html') return '/jobs.html';
+    if (pathname === '/jobs.html' || pathname === '/job.html' || pathname === '/company.html' || pathname.startsWith('/jobs/') || pathname === '/apply.html') return '/jobs.html';
     if (pathname === '/matches.html') return '/matches.html';
     if (pathname === '/ai-tools.html') return '/ai-tools.html';
     if (pathname === '/cv.html') return '/cv.html';
@@ -106,18 +107,49 @@
     return '';
   }
 
+  let cachedNotifications = [];
+  function renderNotifPopoverList() {
+    const listEl = document.querySelector('#site-notif-list');
+    const readAllBtn = document.querySelector('#site-notif-readall');
+    if (!listEl) return;
+    const hasUnread = cachedNotifications.some(n => !n.readAt);
+    if (readAllBtn) readAllBtn.hidden = !hasUnread;
+    if (!cachedNotifications.length) {
+      listEl.innerHTML = `<p class="nav-notif-empty">${escapeHtml(tr('Chưa có thông báo mới.'))}</p>`;
+      return;
+    }
+    listEl.innerHTML = cachedNotifications.slice(0, 6).map(item => {
+      const timeStr = item.createdAt ? new Date(item.createdAt).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' }) : '';
+      return `<a class="nav-notif-item${item.readAt ? '' : ' is-unread'}" href="${escapeHtml(item.href || '/notifications.html')}" data-notif-id="${escapeHtml(item.id)}">
+        <div class="nav-notif-item-top"><strong>${escapeHtml(item.title || 'Thông báo')}</strong><span>${escapeHtml(timeStr)}</span></div>
+        <p>${escapeHtml(item.message || '')}</p>
+      </a>`;
+    }).join('');
+  }
+
   function refreshUnreadBadge(user) {
-    if (!user) return;
+    const bellWrap = document.querySelector('#site-notif-wrap');
+    if (bellWrap) bellWrap.hidden = !user;
+    if (!user) { cachedNotifications = []; return; }
     fetch('/api/sprint4/notifications', { credentials: 'same-origin', cache: 'no-store' })
       .then(response => response.ok ? response.json() : null)
       .then(data => {
+        if (!data) return;
+        cachedNotifications = Array.isArray(data.notifications) ? data.notifications : [];
+        const count = Number(data.unread) || 0;
         const link = document.querySelector('#s4-notifications-link');
-        if (!link) return;
-        const count = Number(data?.unread) || 0;
-        const baseLabel = escapeHtml(tr('Thông báo'));
-        link.innerHTML = count > 0
-          ? `${baseLabel} <span class="nav-unread-badge" aria-label="${count}">${Math.min(count, 99)}</span>`
-          : baseLabel;
+        if (link) {
+          const baseLabel = escapeHtml(tr('Thông báo'));
+          link.innerHTML = count > 0
+            ? `${baseLabel} <span class="nav-unread-badge" aria-label="${count}">${Math.min(count, 99)}</span>`
+            : baseLabel;
+        }
+        const bellCount = document.querySelector('#site-notif-count');
+        if (bellCount) {
+          bellCount.textContent = count > 99 ? '99+' : String(count);
+          bellCount.hidden = count <= 0;
+        }
+        renderNotifPopoverList();
       })
       .catch(() => {});
   }
@@ -165,6 +197,20 @@
       <span class="brand-wordmark">KETNOI</span>
     </a>
     <nav class="desktop-nav site-nav" id="primary-nav" aria-label="Điều hướng chính"></nav>
+    <div class="nav-notif-wrap" id="site-notif-wrap" hidden>
+      <button class="nav-notif-btn" id="site-notif-btn" type="button" aria-label="Thông báo" aria-expanded="false" aria-controls="site-notif-popover">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+        <span class="nav-unread-badge nav-bell-badge" id="site-notif-count" hidden>0</span>
+      </button>
+      <div class="nav-notif-popover" id="site-notif-popover" hidden>
+        <div class="nav-notif-head">
+          <strong>Thông báo</strong>
+          <button type="button" class="nav-notif-readall" id="site-notif-readall" hidden>Đánh dấu đã đọc</button>
+        </div>
+        <div class="nav-notif-list" id="site-notif-list"></div>
+        <a class="nav-notif-foot" href="/notifications.html">Xem tất cả thông báo →</a>
+      </div>
+    </div>
     <button class="nav-lang-btn" id="site-lang-toggle" type="button">VI · EN</button>
     <div class="nav-actions site-actions" id="nav-actions"></div>
     <button class="mobile-menu" id="mobile-menu" aria-label="Mở menu" aria-expanded="false" aria-controls="primary-nav">☰</button>`;
@@ -310,6 +356,32 @@
       window.dispatchEvent(new CustomEvent('ketnoi:lang-changed', { detail: { lang: next } }));
       return;
     }
+    const notifBtn = event.target.closest('#site-notif-btn');
+    const notifPop = document.querySelector('#site-notif-popover');
+    if (notifBtn && notifPop) {
+      const opening = notifPop.hidden;
+      closeDropdowns();
+      notifPop.hidden = !opening;
+      notifBtn.setAttribute('aria-expanded', String(opening));
+      if (opening && lastRenderedUser) refreshUnreadBadge(lastRenderedUser);
+      return;
+    }
+    const readAllBtn = event.target.closest('#site-notif-readall');
+    if (readAllBtn) {
+      fetch('/api/sprint4/notifications/read-all', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+        .then(() => refreshUnreadBadge(lastRenderedUser))
+        .catch(() => {});
+      return;
+    }
+    const notifItem = event.target.closest('[data-notif-id]');
+    if (notifItem) {
+      const id = notifItem.dataset.notifId;
+      fetch(`/api/sprint4/notifications/${encodeURIComponent(id)}/read`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: '{}' }).catch(() => {});
+    }
+    if (notifPop && !notifPop.hidden && !event.target.closest('#site-notif-wrap')) {
+      notifPop.hidden = true;
+      document.querySelector('#site-notif-btn')?.setAttribute('aria-expanded', 'false');
+    }
     const toggle = event.target.closest('.nav-menu-toggle');
     if (toggle) {
       const group = toggle.closest('.nav-group'); const opening = !group.classList.contains('is-open') || (event.detail > 0 && group.matches(':hover'));
@@ -334,6 +406,10 @@
       group.querySelector('.nav-dropdown a')?.focus();
     }
   });
+
+  window.setInterval(() => {
+    if (document.visibilityState === 'visible' && lastRenderedUser) refreshUnreadBadge(lastRenderedUser);
+  }, 25_000);
 
   // The homepage account app handles its own mobile menu through delegated events.
   if (onHome) return;

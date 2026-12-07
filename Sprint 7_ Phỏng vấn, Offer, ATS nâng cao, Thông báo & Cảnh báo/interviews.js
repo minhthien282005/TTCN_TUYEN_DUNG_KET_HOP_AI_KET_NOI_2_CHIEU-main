@@ -6,7 +6,44 @@
   const alert = message => { const node = $('#s7-alert'); node.textContent = message; node.hidden = !message; };
   const button = (label, action, id, klass = '') => `<button class="s7-btn ${klass}" data-action="${action}" data-id="${esc(id)}">${label}</button>`;
   const empty = text => `<div class="s7-empty">${text}</div>`;
+  let cachedInterviews = [];
+  const toIcsUtc = iso => new Date(iso).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+  const icsEscape = v => String(v ?? '').replace(/\\/g, '\\\\').replace(/\r?\n/g, '\\n').replace(/[,;]/g, '\\$&');
+  function downloadInterviewIcs(item) {
+    const startMs = Date.parse(item.startsAt);
+    if (!Number.isFinite(startMs)) return;
+    const endMs = startMs + (Number(item.durationMinutes) || 60) * 60_000;
+    const title = `Phỏng vấn: ${item.application?.jobTitle || 'Ketnoi'}${item.application?.candidateName ? ` — ${item.application.candidateName}` : ''}`;
+    const loc = item.meetingUrl || item.location || 'Trực tuyến';
+    const desc = [item.notes, item.meetingUrl ? `Liên kết họp: ${item.meetingUrl}` : ''].filter(Boolean).join('\n');
+    const ics = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//Ketnoi//Interview Scheduler//VI',
+      'CALSCALE:GREGORIAN',
+      'BEGIN:VEVENT',
+      `UID:${item.id}@ketnoi.local`,
+      `DTSTAMP:${toIcsUtc(new Date().toISOString())}`,
+      `DTSTART:${toIcsUtc(new Date(startMs).toISOString())}`,
+      `DTEND:${toIcsUtc(new Date(endMs).toISOString())}`,
+      `SUMMARY:${icsEscape(title)}`,
+      `LOCATION:${icsEscape(loc)}`,
+      `DESCRIPTION:${icsEscape(desc)}`,
+      'END:VEVENT',
+      'END:VCALENDAR'
+    ].join('\r\n');
+    const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `ketnoi-phong-van-${item.id.slice(0, 8)}.ics`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
   function render(data, role) {
+    cachedInterviews = data.interviews || [];
     $('#s7-applications-panel').hidden = role !== 'employer';
     const topLink = document.querySelector('.s7-link');
     if (topLink && role === 'employer') { topLink.href = '/ats.html'; topLink.textContent = 'Quản lý ATS →'; }
@@ -16,7 +53,8 @@
     $('#s7-interviews').innerHTML = data.interviews.length ? data.interviews.map(item => {
       const date = new Date(item.startsAt).toLocaleString('vi-VN', { dateStyle: 'medium', timeStyle: 'short' });
       const mode = { online: 'Trực tuyến', onsite: 'Tại văn phòng', phone: 'Điện thoại' }[item.mode] || item.mode;
-      const actions = item.status === 'proposed' && role === 'student' ? button('Xác nhận', 'confirm', item.id) + button('Từ chối', 'decline', item.id, 'danger') : item.status === 'proposed' && role === 'employer' ? button('Hủy lịch', 'cancel', item.id, 'danger') : item.status === 'confirmed' && role === 'employer' ? button('Đánh dấu hoàn tất', 'complete', item.id, 'secondary') + button('Hủy lịch', 'cancel', item.id, 'danger') : '';
+      const icsBtn = ['proposed', 'confirmed', 'completed'].includes(item.status) ? button('📅 Tải lịch .ics', 'ics', item.id, 'secondary') : '';
+      const actions = (item.status === 'proposed' && role === 'student' ? button('Xác nhận', 'confirm', item.id) + button('Từ chối', 'decline', item.id, 'danger') : item.status === 'proposed' && role === 'employer' ? button('Hủy lịch', 'cancel', item.id, 'danger') : item.status === 'confirmed' && role === 'employer' ? button('Đánh dấu hoàn tất', 'complete', item.id, 'secondary') + button('Hủy lịch', 'cancel', item.id, 'danger') : '') + icsBtn;
       return `<div class="s7-item"><h3>${esc(item.application?.jobTitle || 'Phỏng vấn')} <span class="s7-badge">${esc(labels[item.status] || item.status)}</span></h3><p>${esc(date)} · ${esc(mode)} · ${item.durationMinutes} phút</p>${item.application?.candidateName ? `<p>Ứng viên: ${esc(item.application.candidateName)}</p>` : ''}${item.location ? `<p>Địa điểm: ${esc(item.location)}</p>` : ''}${item.meetingUrl ? `<p><a href="${esc(item.meetingUrl)}" target="_blank" rel="noopener noreferrer">Mở liên kết cuộc họp</a></p>` : ''}${item.notes ? `<p>${esc(item.notes)}</p>` : ''}<div class="s7-actions">${actions}</div></div>`;
     }).join('') : empty('Chưa có lịch phỏng vấn nào.');
     $('#s7-offers').innerHTML = data.offers.length ? data.offers.map(item => `<div class="s7-item"><h3>${esc(item.application?.jobTitle || 'Offer')} <span class="s7-badge">${esc(labels[item.status] || item.status)}</span></h3><p>Mức lương: ${Number(item.salaryMin).toLocaleString('vi-VN')} – ${Number(item.salaryMax).toLocaleString('vi-VN')} ${esc(item.currency)}</p><p>Hạn phản hồi: ${esc(new Date(item.expiresAt).toLocaleDateString('vi-VN'))}</p>${item.terms ? `<p>${esc(item.terms)}</p>` : ''}<div class="s7-actions">${item.status === 'pending' && role === 'student' ? button('Chấp nhận offer', 'accept', item.id) + button('Từ chối', 'decline-offer', item.id, 'danger') : ''}</div></div>`).join('') : empty('Chưa có thư mời làm việc.');
@@ -26,6 +64,11 @@
   document.addEventListener('click', async event => {
     const target = event.target.closest('[data-action]'); if (!target) return;
     const { action, id } = target.dataset;
+    if (action === 'ics') {
+      const found = cachedInterviews.find(i => i.id === id);
+      if (found) { downloadInterviewIcs(found); alert('Đã tải tệp lịch .ics (mở bằng Google Calendar / Outlook).'); }
+      return;
+    }
     if (action === 'schedule') {
       const defaultDate = new Date(Date.now() + 24 * 3600_000);
       defaultDate.setMinutes(0, 0, 0);
