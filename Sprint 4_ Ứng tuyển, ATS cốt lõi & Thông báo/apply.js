@@ -15,7 +15,11 @@
     const data = await api(`/api/sprint4/jobs/${encodeURIComponent(jobId)}/apply-data`);
     $('#job-heading').textContent = `${data.job.title} · ${data.job.company}`;
     const select = $('#cv-select'); select.innerHTML = data.cvs.length ? `<option value="">Chọn CV</option>${data.cvs.map(cv => `<option value="${escape(cv.id)}" ${cv.isDefault ? 'selected' : ''}>${escape(cv.originalName)} · ${cv.status === 'confirmed' ? 'đã xác nhận' : 'đã xử lý'}</option>`).join('')}` : '<option value="">Chưa có CV hợp lệ</option>';
-    if (!data.cvs.length) { $('#cv-help').innerHTML = 'Tải và xử lý CV trước tại <a href="/cv.html">CV &amp; hồ sơ</a>.'; $('#submit-application').disabled = true; }
+    if (!data.cvs.length) {
+      $('#cv-help').innerHTML = 'Bạn chưa có CV trên hệ thống. Hãy <a href="/cv.html" style="font-weight:700">Tải CV PDF/DOCX hoặc Tạo CV chuẩn ATS ngay tại đây ↗</a> rồi quay lại nộp đơn.';
+      notice('Tài khoản mới chưa có CV — mở trang CV & Hồ sơ để tải lên hoặc xuất nhanh CV chuẩn ATS trước khi ứng tuyển.');
+      $('#submit-application').disabled = true;
+    }
     if (data.alreadyApplied) { notice('Bạn đã nộp hồ sơ cho vị trí này. Xem tiến trình tại “Ứng tuyển của tôi”.'); $('#application-form').hidden = true; }
     renderQuestions(data.questions || []);
   }

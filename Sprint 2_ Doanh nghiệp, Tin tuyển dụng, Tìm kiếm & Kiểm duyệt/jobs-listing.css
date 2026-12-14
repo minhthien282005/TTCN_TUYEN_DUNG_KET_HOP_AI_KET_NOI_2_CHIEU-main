@@ -17,7 +17,10 @@
 .s2-jobs-shell #search-form>.s2-button{grid-column:5!important;grid-row:auto!important;justify-self:stretch!important;align-self:end!important;height:44px!important;min-height:44px;padding:0 15px!important;border-radius:9px!important;background:#175cd3!important;box-shadow:0 5px 12px rgba(23,92,211,.15)!important;font-size:13px!important}
 .s2-jobs-shell .s2-results-head{align-items:center;margin:28px 0 10px!important;padding:0 2px}
 .s2-jobs-shell .s2-results-head h2{color:#172b4d!important;font-size:18px!important;font-weight:750!important}
-.s2-jobs-shell #clear-search{min-height:36px;padding:8px 12px!important;border:1px solid #dce5f0!important;border-radius:8px!important;background:#fff!important;color:#475467!important;font-size:12px!important}
+.s2-jobs-shell #clear-search,.s2-jobs-shell #save-job-alert{min-height:36px;padding:8px 12px!important;border:1px solid #dce5f0!important;border-radius:8px!important;background:#fff!important;color:#475467!important;font-size:12px!important}
+.s2-jobs-shell #save-job-alert{border-color:#bfdbfe!important;background:#eff6ff!important;color:#1d4ed8!important;font-weight:700!important}
+.s2-applied-pill{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;background:#eff6ff;border:1px solid #bfdbfe;color:#1d4ed8;font-size:10px;font-weight:750;white-space:nowrap}
+.s2-jobs-shell .s2-job-card.is-applied-card{border-color:#93c5fd!important}
 .s2-jobs-shell #job-results.s2-public-jobs{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;align-items:stretch;gap:16px!important;margin-top:12px!important}
 .s2-jobs-shell .s2-job-card{min-width:0;min-height:100%;padding:0!important;overflow:hidden;border:1px solid #e1e7ef!important;border-radius:15px!important;background:#fff!important;box-shadow:0 6px 20px rgba(23,43,77,.045)!important;transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease!important}
 .s2-jobs-shell .s2-job-card:hover{transform:translateY(-3px)!important;border-color:#b8d0ef!important;box-shadow:0 15px 30px rgba(23,43,77,.095)!important}

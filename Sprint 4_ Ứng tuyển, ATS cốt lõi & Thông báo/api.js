@@ -188,8 +188,10 @@ module.exports = {
 
     if (req.method === 'GET' && pathname === '/api/sprint4/employer/jobs') {
       if (!employer) return respond(res, 403, { error: 'Khu vực ATS dành cho nhà tuyển dụng.' });
-      const company = companyFor(db, user); const jobs = db.jobs.filter(item => item.companyId === company?.id && ['published', 'paused', 'closed', 'expired'].includes(item.status)).map(job => ({ id: job.id, title: job.title, status: job.status, applicationCount: db.applications.filter(item => item.jobId === job.id && !['withdrawn'].includes(item.status)).length }));
-      return respond(res, 200, { jobs, stages: stagesFor(company) });
+      const company = companyFor(db, user);
+      if (!company) return respond(res, 200, { jobs: [], stages: DEFAULT_STAGES, hasCompany: false });
+      const jobs = db.jobs.filter(item => item.companyId === company.id && ['published', 'paused', 'closed', 'expired'].includes(item.status)).map(job => ({ id: job.id, title: job.title, status: job.status, applicationCount: db.applications.filter(item => item.jobId === job.id && !['withdrawn'].includes(item.status)).length }));
+      return respond(res, 200, { jobs, stages: stagesFor(company), hasCompany: true });
     }
     const screeningRoute = pathname.match(/^\/api\/sprint4\/employer\/jobs\/([\w-]+)\/screening$/);
     if (screeningRoute && ['GET', 'PUT'].includes(req.method)) {
@@ -216,7 +218,8 @@ module.exports = {
     }
     if (req.method === 'GET' && pathname === '/api/sprint4/employer/applications') {
       if (!employer) return respond(res, 403, { error: 'Khu vực ATS dành cho nhà tuyển dụng.' });
-      const company = companyFor(db, user); if (!company) return respond(res, 409, { error: 'Hồ sơ doanh nghiệp chưa được tạo.' });
+      const company = companyFor(db, user);
+      if (!company) return respond(res, 200, { applications: [], total: 0, jobs: [], stages: DEFAULT_STAGES, hasCompany: false });
       const jobId = text(url.searchParams.get('jobId'), 80); const stage = text(url.searchParams.get('stage'), 30); const q = normalize(url.searchParams.get('q'));
       const minScore = Math.max(0, Math.min(100, Number(url.searchParams.get('minScore')) || 0)); const minGpa = Math.max(0, Math.min(4, Number(url.searchParams.get('minGpa')) || 0));
       const skill = normalize(url.searchParams.get('skill')); const school = normalize(url.searchParams.get('school'));

@@ -7,6 +7,16 @@ let page = 1;
 let pages = 1;
 let activeRequest = 0;
 
+const appliedLabels = {
+  submitted: 'Đã ứng tuyển',
+  viewed: 'Đã nộp · NTD đã xem',
+  screening: 'Đã nộp · Đang sàng lọc',
+  interview: 'Đã nộp · Phỏng vấn',
+  offered: 'Đã nhận Offer',
+  hired: 'Đã trúng tuyển',
+  rejected: 'Đã ứng tuyển'
+};
+
 function readUrlState() {
   const params = new URLSearchParams(location.search);
   for (const field of searchForm.elements) {
@@ -50,7 +60,29 @@ function renderJobCard(job) {
     : 'Mức lương thỏa thuận';
   const href = `/jobs/${slugify(job.title)}--${encodeURIComponent(job.id)}`;
   const companyLink = job.companyId ? `<a href="/company.html?id=${encodeURIComponent(job.companyId)}" style="color:inherit;font-weight:600;text-decoration:underline">${escapeHtml(job.company)}</a>` : escapeHtml(job.company);
-  return `<article class="s2-public-card s2-job-card"><div class="s2-job-card-content"><div class="s2-job-card-top"><span class="s2-job-verified"><span aria-hidden="true">✓</span> Tin đã xác minh</span><time class="s2-job-date" datetime="${publishedAt ? publishedAt.toISOString() : ''}">${publishedAt ? `Đăng ${publishedAt.toLocaleDateString('vi-VN')}` : 'Cơ hội mới'}</time></div><h3><a href="${escapeHtml(href)}">${escapeHtml(job.title)}</a></h3><p class="s2-meta s2-job-company">${companyLink} <span aria-hidden="true">·</span> ${escapeHtml(job.industry)} <span aria-hidden="true">·</span> ${escapeHtml(job.location)}</p><p class="s2-description">${escapeHtml(job.description.slice(0, 260))}${job.description.length > 260 ? '…' : ''}</p><div class="s2-job-tags"><span class="s2-job-chip s2-job-chip-primary">${escapeHtml(job.type || 'Linh hoạt')}</span><span class="s2-job-chip">${escapeHtml(job.workMode || job.location || 'Linh hoạt')}</span>${skills}</div><p class="s2-salary"><span aria-hidden="true">↗</span> ${escapeHtml(salary)}</p><div class="s2-actions"><a class="s2-detail-link" href="${escapeHtml(href)}">Xem chi tiết <span aria-hidden="true">↗</span></a><button class="s2-button s2-secondary s2-save-button" type="button" data-save="${escapeHtml(job.id)}">Lưu tin <span aria-hidden="true">♡</span></button></div></div></article>`;
+  const appliedText = job.appliedStatus ? (appliedLabels[job.appliedStatus] || 'Đã ứng tuyển') : '';
+  const isSaved = Boolean(job.isSaved);
+
+  return `<article class="s2-public-card s2-job-card${job.appliedStatus ? ' is-applied-card' : ''}">
+    <div class="s2-job-card-content">
+      <div class="s2-job-card-top">
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+          <span class="s2-job-verified"><span aria-hidden="true">✓</span> Tin đã xác minh</span>
+          ${appliedText ? `<span class="s2-applied-pill">✓ ${escapeHtml(appliedText)}</span>` : ''}
+        </div>
+        <time class="s2-job-date" datetime="${publishedAt ? publishedAt.toISOString() : ''}">${publishedAt ? `Đăng ${publishedAt.toLocaleDateString('vi-VN')}` : 'Cơ hội mới'}</time>
+      </div>
+      <h3><a href="${escapeHtml(href)}">${escapeHtml(job.title)}</a></h3>
+      <p class="s2-meta s2-job-company">${companyLink} <span aria-hidden="true">·</span> ${escapeHtml(job.industry)} <span aria-hidden="true">·</span> ${escapeHtml(job.location)}</p>
+      <p class="s2-description">${escapeHtml(job.description.slice(0, 260))}${job.description.length > 260 ? '…' : ''}</p>
+      <div class="s2-job-tags"><span class="s2-job-chip s2-job-chip-primary">${escapeHtml(job.type || 'Linh hoạt')}</span><span class="s2-job-chip">${escapeHtml(job.workMode || job.location || 'Linh hoạt')}</span>${skills}</div>
+      <p class="s2-salary"><span aria-hidden="true">↗</span> ${escapeHtml(salary)}</p>
+      <div class="s2-actions">
+        <a class="s2-detail-link" href="${escapeHtml(href)}">${job.appliedStatus ? 'Xem lại tin · Đã nộp' : 'Xem chi tiết'} <span aria-hidden="true">↗</span></a>
+        <button class="s2-button s2-secondary s2-save-button${isSaved ? ' is-saved' : ''}" type="button" data-save="${escapeHtml(job.id)}" data-saved="${isSaved ? '1' : '0'}">${isSaved ? '♥ Đã lưu' : 'Lưu tin ♡'}</button>
+      </div>
+    </div>
+  </article>`;
 }
 
 async function loadJobs({ historyMode = 'replace' } = {}) {
@@ -59,14 +91,14 @@ async function loadJobs({ historyMode = 'replace' } = {}) {
   updateUrl(historyMode, params);
   setBusy(true);
   try {
-    const response = await fetch(`/api/jobs?${params}`, { credentials: 'same-origin' });
+    const response = await fetch(`/api/jobs?${params}`, { credentials: 'same-origin', cache: 'no-store' });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || 'Không thể tải danh sách việc làm.');
     if (requestId !== activeRequest) return;
     pages = result.pages;
     if (page > pages && pages > 0) { page = pages; return loadJobs({ historyMode: 'replace' }); }
     $('#result-count').textContent = `${result.total} việc làm phù hợp`;
-    $('#job-results').innerHTML = result.jobs.length ? result.jobs.map(renderJobCard).join('') : '<div class="s2-job-empty"><span aria-hidden="true">⌕</span><h3>Chưa có tin phù hợp</h3><p>Thử thay đổi bộ lọc hoặc xóa điều kiện tìm kiếm để xem thêm cơ hội.</p></div>';
+    $('#job-results').innerHTML = result.jobs.length ? result.jobs.map(renderJobCard).join('') : '<div class="s2-job-empty"><span aria-hidden="true">⌕</span><h3>Chưa có tin phù hợp</h3><p>Thử thay đổi bộ lọc, xóa điều kiện tìm kiếm hoặc bấm "🔔 Báo khi có việc mới" để nhận thông báo tự động khi có tin mới.</p></div>';
     $('#pagination').innerHTML = pages > 1 ? Array.from({ length: pages }, (_, index) => index + 1).map(value => `<button type="button" data-page="${value}" ${value === page ? 'aria-current="page"' : ''}>${value}</button>`).join('') : '';
     $('#results-notice').textContent = '';
   } catch (error) {
@@ -79,22 +111,83 @@ async function loadJobs({ historyMode = 'replace' } = {}) {
 
 searchForm.addEventListener('submit', event => { event.preventDefault(); page = 1; loadJobs({ historyMode: 'push' }); });
 $('#clear-search').addEventListener('click', () => { searchForm.reset(); $('.s2-advanced').open = false; page = 1; loadJobs({ historyMode: 'push' }); });
-$('#pagination').addEventListener('click', event => { const button = event.target.closest('[data-page]'); if (button) { page = Number(button.dataset.page); loadJobs({ historyMode: 'push' }); window.scrollTo({ top: 0, behavior: 'smooth' }); } });
-$('#job-results').addEventListener('click', async event => {
-  const button = event.target.closest('[data-save]'); if (!button) return;
-  button.disabled = true; button.setAttribute('aria-busy', 'true');
+
+$('#save-job-alert')?.addEventListener('click', async event => {
+  const btn = event.currentTarget;
+  const fd = Object.fromEntries(new FormData(searchForm));
+  if (!fd.q?.trim() && !fd.location?.trim() && !fd.type?.trim() && !fd.industry?.trim() && !fd.skill?.trim() && !fd.workMode?.trim() && !fd.salaryMin?.trim()) {
+    $('#results-notice').innerHTML = '<p class="s2-notice error">Hãy nhập ít nhất 1 tiêu chí ở ô tìm kiếm (Từ khóa, Địa điểm, Loại công việc, Lĩnh vực, Kỹ năng hoặc Lương tối thiểu) rồi bấm "🔔 Báo khi có việc mới".</p>';
+    searchForm.elements.namedItem('q')?.focus();
+    return;
+  }
+  btn.disabled = true;
   try {
-    const response = await fetch('/api/student/saved-jobs', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jobId: button.dataset.save }) });
+    const response = await fetch('/api/student/job-alerts', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(fd)
+    });
     const data = await response.json().catch(() => ({}));
-    if (!response.ok) { const error = new Error(data.error || 'Không thể lưu tin.'); error.status = response.status; throw error; }
-    $('#results-notice').innerHTML = '<p class="s2-notice ok">Đã lưu tin. Mở mục <a href="/my-jobs.html">Tin đã lưu</a> để xem lại.</p>';
-    button.textContent = 'Đã lưu ✓'; button.classList.add('is-saved'); button.disabled = true;
+    if (!response.ok) {
+      const error = new Error(data.error || 'Không lưu được thông báo việc làm.');
+      error.status = response.status;
+      throw error;
+    }
+    $('#results-notice').innerHTML = `<p class="s2-notice ok">${data.existed ? 'Bộ lọc này đã được lưu từ trước.' : `🔔 Đã lưu bộ lọc "${escapeHtml(data.alert?.name || 'Việc mới')}"!`} Khi có tin mới được duyệt khớp tiêu chí, hệ thống sẽ báo ngay trên chuông thông báo. <a href="/my-jobs.html?tab=alerts" style="font-weight:700">Quản lý bộ lọc đã lưu →</a></p>`;
+  } catch (error) {
+    if (error.status === 401) {
+      $('#results-notice').innerHTML = `<p class="s2-notice error">Đăng nhập tài khoản sinh viên để nhận thông báo việc mới tự động. <a class="s2-button s2-secondary" href="/?${new URLSearchParams({ open: 'login', next: `${location.pathname}${location.search}` })}">Đăng nhập</a></p>`;
+    } else {
+      $('#results-notice').innerHTML = `<p class="s2-notice error">${escapeHtml(error.message)}</p>`;
+    }
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$('#pagination').addEventListener('click', event => {
+  const button = event.target.closest('[data-page]');
+  if (button) { page = Number(button.dataset.page); loadJobs({ historyMode: 'push' }); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+});
+
+$('#job-results').addEventListener('click', async event => {
+  const button = event.target.closest('[data-save]');
+  if (!button) return;
+  const currentlySaved = button.dataset.saved === '1';
+  button.disabled = true;
+  button.setAttribute('aria-busy', 'true');
+  try {
+    if (currentlySaved) {
+      const response = await fetch(`/api/student/saved-jobs/${encodeURIComponent(button.dataset.save)}`, { method: 'DELETE', credentials: 'same-origin' });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) { const error = new Error(data.error || 'Không thể bỏ lưu.'); error.status = response.status; throw error; }
+      button.dataset.saved = '0';
+      button.textContent = 'Lưu tin ♡';
+      button.classList.remove('is-saved');
+      $('#results-notice').innerHTML = '<p class="s2-notice ok">Đã bỏ lưu tin tuyển dụng.</p>';
+    } else {
+      const response = await fetch('/api/student/saved-jobs', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jobId: button.dataset.save })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) { const error = new Error(data.error || 'Không thể lưu tin.'); error.status = response.status; throw error; }
+      button.dataset.saved = '1';
+      button.textContent = '♥ Đã lưu';
+      button.classList.add('is-saved');
+      $('#results-notice').innerHTML = '<p class="s2-notice ok">Đã lưu tin. Mở mục <a href="/my-jobs.html">Việc đã lưu &amp; lịch sử</a> để xem lại.</p>';
+    }
   } catch (error) {
     if (error.status === 401) $('#results-notice').innerHTML = `<p class="s2-notice error">Đăng nhập bằng tài khoản sinh viên để lưu tin. <a class="s2-button s2-secondary" href="/?${new URLSearchParams({ open: 'login', next: `${location.pathname}${location.search}` })}">Đăng nhập</a></p>`;
     else if (error.status === 403) $('#results-notice').innerHTML = '<p class="s2-notice error">Tính năng lưu tin dành cho tài khoản sinh viên.</p>';
     else $('#results-notice').innerHTML = `<p class="s2-notice error">${escapeHtml(error.message)}</p>`;
+  } finally {
     button.disabled = false;
-  } finally { button.removeAttribute('aria-busy'); }
+    button.removeAttribute('aria-busy');
+  }
 });
 $('#results-notice').addEventListener('click', event => { if (event.target.id === 'retry-search') loadJobs({ historyMode: 'none' }); });
 window.addEventListener('popstate', () => { readUrlState(); loadJobs({ historyMode: 'none' }); });

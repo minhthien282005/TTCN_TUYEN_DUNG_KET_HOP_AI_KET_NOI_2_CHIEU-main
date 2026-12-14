@@ -32,7 +32,17 @@
   };
   const loadSourcing = async (query = '') => {
     const params = new URLSearchParams(query);
-    const data = await api(`/api/sprint6/sourcing?${params}`);
+    let data;
+    try {
+      data = await api(`/api/sprint6/sourcing?${params}`);
+    } catch (err) {
+      if (err.status === 403) {
+        $('#s6-content').innerHTML = `<section class="s6-section"><div class="s6-empty"><span>✦</span><h3>Hoàn thiện &amp; xác minh doanh nghiệp</h3><p>${escape(err.message)} Hãy cập nhật hồ sơ doanh nghiệp và gửi yêu cầu Admin xác minh để mở khóa tìm kiếm ứng viên công khai.</p><a class="s6-button s6-button-primary" style="display:inline-flex;margin-top:12px;text-decoration:none" href="/employer-profile.html">Mở Hồ sơ doanh nghiệp ↗</a></div></section>`;
+        notice(err.message);
+        return;
+      }
+      throw err;
+    }
     const options = (data.jobs || []).map(job => `<option value="${escape(job.id)}">${escape(job.title)}</option>`).join('');
     const cards = (data.candidates || []).map(candidate => `<article class="s6-card s6-candidate"><div class="s6-avatar">${escape(candidate.name.slice(0, 1).toUpperCase())}</div><div class="s6-candidate-main"><div class="s6-card-top"><span class="s6-chip">Hồ sơ công khai</span></div><h3>${escape(candidate.name)}</h3><p class="s6-card-sub">${escape([candidate.major, candidate.school, candidate.location].filter(Boolean).join(' · ') || candidate.desiredRoles.join(', ') || 'Ứng viên đang tìm cơ hội')}</p><div class="s6-skills">${candidate.skills.slice(0, 8).map(skill => `<span>${escape(skill)}</span>`).join('') || '<span>Chưa thêm kỹ năng</span>'}</div>${candidate.bio ? `<p class="s6-candidate-bio">${escape(candidate.bio)}</p>` : ''}<div class="s6-invite-row"><select aria-label="Chọn vị trí tuyển dụng" data-job-select="${escape(candidate.id)}" ${options ? '' : 'disabled'}>${options || '<option value="">Chưa có tin đang tuyển</option>'}</select><input data-message-input="${escape(candidate.id)}" maxlength="500" placeholder="Lời nhắn ngắn (không bắt buộc)" aria-label="Lời nhắn"><button class="s6-button s6-button-primary" data-action="send-invitation" data-id="${escape(candidate.id)}" ${options && !candidate.invitationSent ? '' : 'disabled'}>${candidate.invitationSent ? 'Đã gửi lời mời' : 'Mời trao đổi'}</button></div></div></article>`).join('');
     $('#s6-content').innerHTML = `<section class="s6-section"><div class="s6-section-title"><div><span class="s6-kicker">SOURCING CÓ TRÁCH NHIỆM</span><h2>Tìm hồ sơ sinh viên công khai</h2><p>Chỉ hiển thị thông tin nghề nghiệp được phép công khai; không hiển thị email, số điện thoại hay tệp CV.</p></div></div><form id="s6-search-form" class="s6-search"><input name="q" placeholder="Tên, chuyên ngành, kỹ năng…" aria-label="Tìm ứng viên"><input name="skill" placeholder="Kỹ năng" aria-label="Lọc theo kỹ năng"><input name="location" placeholder="Địa điểm" aria-label="Lọc theo địa điểm"><button class="s6-button s6-button-primary">Tìm ứng viên</button></form><div class="s6-card-list">${cards || empty('Chưa tìm thấy hồ sơ', 'Thử bỏ bớt bộ lọc hoặc quay lại khi có thêm hồ sơ bật chế độ công khai.')}</div></section>`;

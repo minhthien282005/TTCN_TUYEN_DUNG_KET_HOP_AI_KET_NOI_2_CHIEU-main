@@ -63,8 +63,8 @@ async function loadJob() {
     <div class="s2-detail-tags"><span>${escapeHtml(job.type)}</span><span>${escapeHtml(job.workMode)}</span>${job.level ? `<span>${escapeHtml(job.level)}</span>` : ''}${(job.skills || []).map(skill => `<span>${escapeHtml(skill.skill || skill)}${skill.importance === 'required' ? ' · Bắt buộc' : ' · Ưu tiên'}</span>`).join('')}</div>
     ${job.salaryMin || job.salaryMax ? `<p class="s2-salary s2-detail-salary">${job.salaryMin ? Number(job.salaryMin).toLocaleString('vi-VN') : 'Thỏa thuận'} – ${job.salaryMax ? Number(job.salaryMax).toLocaleString('vi-VN') : 'Thỏa thuận'} VNĐ/tháng</p>` : ''}
     <div class="s2-actions s2-detail-actions">
-      <a class="s2-button" data-apply-job href="/apply.html?job=${encodeURIComponent(job.id)}">Ứng tuyển</a>
-      <button class="s2-button s2-secondary" data-save-job="${escapeHtml(job.id)}">Lưu tin ♡</button>
+      <a class="s2-button" data-apply-job href="${job.appliedStatus ? '/applications.html' : `/apply.html?job=${encodeURIComponent(job.id)}`}">${job.appliedStatus ? '✓ Đã ứng tuyển · Xem tiến trình' : 'Ứng tuyển'}</a>
+      <button class="s2-button s2-secondary" data-save-job="${escapeHtml(job.id)}">${job.isSaved ? 'Đã lưu ✓' : 'Lưu tin ♡'}</button>
       <button class="s2-button s2-secondary" data-block-company="${escapeHtml(company?.id || '')}">Chặn doanh nghiệp</button>
       <button class="s2-button s2-secondary" data-report-job="${escapeHtml(job.id)}">Báo cáo tin</button>
     </div>

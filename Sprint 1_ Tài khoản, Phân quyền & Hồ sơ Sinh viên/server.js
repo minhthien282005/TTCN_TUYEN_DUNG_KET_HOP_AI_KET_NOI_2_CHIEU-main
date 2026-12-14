@@ -62,9 +62,9 @@ const requestWindows = new Map();
 db.customCategories ||= { industries: [], schools: [], locations: [], skills: [] };
 for (const key of ['industries', 'schools', 'locations', 'skills']) if (!Array.isArray(db.customCategories[key])) db.customCategories[key] = [];
 const baseCategories = {
-  industries: ['Công nghệ thông tin', 'Tài chính - Ngân hàng', 'Marketing', 'Thiết kế', 'Kinh doanh', 'Giáo dục', 'Kỹ thuật'],
-  schools: ['Đại học Bách khoa Hà Nội', 'Đại học Công nghệ - ĐHQGHN', 'Đại học Kinh tế Quốc dân', 'Đại học Bách khoa TP.HCM', 'Đại học FPT', 'Đại học Khoa học Tự nhiên TP.HCM', 'Đại học Đà Nẵng', 'Đại học Cần Thơ', 'Đại học Ngoại thương', 'Đại học Thương mại', 'Khác'],
-  locations: ['Hà Nội', 'TP. Hồ Chí Minh', 'Đà Nẵng', 'Cần Thơ', 'Remote']
+  industries: ['Công nghệ thông tin', 'Tài chính - Ngân hàng', 'Marketing', 'Thiết kế', 'Kinh doanh', 'Giáo dục', 'Kỹ thuật', 'Kế toán & Kiểm toán', 'Nhân sự & Hành chính', 'Sản xuất & Cơ khí', 'Xây dựng & Kiến trúc', 'Khai khoáng & Địa chất', 'Logistics & Chuỗi cung ứng', 'Y tế & Dược phẩm', 'Nhà hàng - Khách sạn & Du lịch'],
+  schools: ['Đại học Bách khoa Hà Nội', 'Đại học Công nghệ - ĐHQGHN', 'Đại học Kinh tế Quốc dân', 'Đại học Bách khoa TP.HCM', 'Đại học FPT', 'Đại học Khoa học Tự nhiên TP.HCM', 'Đại học Đà Nẵng', 'Đại học Cần Thơ', 'Đại học Ngoại thương', 'Đại học Thương mại', 'Đại học Mỏ - Địa chất', 'Khác'],
+  locations: ['Hà Nội', 'TP. Hồ Chí Minh', 'Đà Nẵng', 'Cần Thơ', 'Hải Phòng', 'Quảng Ninh', 'Bình Dương', 'Remote']
 };
 function allSkillTaxonomy() {
   const customSkills = (db.customCategories?.skills || []).map(item => typeof item === 'string' ? { name: item, aliases: [], group: 'Custom' } : { name: item.name, aliases: Array.isArray(item.aliases) ? item.aliases : [], group: item.group || 'Custom' }).filter(item => item.name);
@@ -137,7 +137,9 @@ function audit(userId, action, entity = 'account') {
   if (db.audit.length > 5000) db.audit = db.audit.slice(-5000);
 }
 function publicUser(user) {
-  return { id: user.id, email: user.email, role: user.role, verified: Boolean(user.verified), profile: user.profile || {} };
+  const base = { id: user.id, name: user.name || user.profile?.fullName || '', email: user.email, role: user.role, verified: Boolean(user.verified), profile: user.profile || {} };
+  if (user.role === 'employer') base.hasCompany = (db.companies || []).some(c => c.ownerId === user.id);
+  return base;
 }
 function cookieValue(req, name) {
   const pair = (req.headers.cookie || '').split(';').map(x => x.trim()).find(x => x.startsWith(`${name}=`));
@@ -281,23 +283,112 @@ async function api(req, res, url) {
     const name = cleanText(body.name, 100);
     const password = String(body.password || '');
     const role = body.role === 'employer' ? 'employer' : 'student';
-    if (!name || !emailValid(email) || password.length < 8 || password.length > 128 || body.consent !== true)
-      return json(res, 400, { error: 'Vui lòng điền tên, email hợp lệ, mật khẩu từ 8 ký tự và xác nhận đồng ý xử lý dữ liệu.' });
-    if (db.users.some(u => u.email === email)) return json(res, 409, { error: 'Email này đã được đăng ký.' });
+    const companyName = role === 'employer' ? cleanText(body.companyName, 120) : '';
+    const companyIndustry = role === 'employer' ? cleanText(body.companyIndustry, 120) : '';
+    const companyLocation = role === 'employer' ? cleanText(body.companyLocation, 100) : '';
+    const companyWebsite = role === 'employer' ? cleanText(body.companyWebsite, 300) : '';
+    if (!name) return json(res, 400, { error: 'Vui lòng nhập họ và tên.' });
+    if (!emailValid(email)) return json(res, 400, { error: 'Địa chỉ email chưa đúng định dạng (ví dụ: ten@email.com).' });
+    if (password.length < 8 || password.length > 128) return json(res, 400, { error: 'Mật khẩu cần có từ 8 đến 128 ký tự.' });
+    if (body.consent !== true) return json(res, 400, { error: 'Vui lòng tích chọn đồng ý xử lý dữ liệu để tạo tài khoản.' });
+    if (role === 'employer' && body.companyName !== undefined && companyName.length > 0 && companyName.length < 2) {
+      return json(res, 400, { error: 'Tên doanh nghiệp cần có ít nhất 2 ký tự.' });
+    }
+    if (companyWebsite && !validHttpUrl(companyWebsite)) {
+      return json(res, 400, { error: 'Website doanh nghiệp cần bắt đầu bằng http:// hoặc https://.' });
+    }
+    const existing = db.users.find(u => u.email === email && !u.deletedAt);
+    if (existing) {
+      return json(res, 409, {
+        error: existing.verified ? 'Email này đã được đăng ký. Vui lòng chuyển sang Đăng nhập.' : 'Email này đã tạo tài khoản nhưng chưa xác minh email.',
+        unverified: !existing.verified,
+        email
+      });
+    }
     const verifyToken = crypto.randomBytes(32).toString('hex');
-    const newUser = { id: crypto.randomUUID(), email, name, role, passwordHash: await hashPassword(password), verified: false, verifyTokenHash: tokenHash(verifyToken), verifyExpiresAt: Date.now() + 15 * 60_000, profile: { fullName: name, skills: [], education: [], experiences: [], projects: [], languages: [], desiredRoles: [], jobTypes: [] }, createdAt: new Date().toISOString() };
+    const newUser = {
+      id: crypto.randomUUID(),
+      email,
+      name,
+      role,
+      passwordHash: await hashPassword(password),
+      verified: false,
+      verifyTokenHash: tokenHash(verifyToken),
+      verifyExpiresAt: Date.now() + 15 * 60_000,
+      profile: { fullName: name, visibility: 'private', skills: [], education: [], experiences: [], projects: [], languages: [], desiredRoles: [], jobTypes: [] },
+      createdAt: new Date().toISOString()
+    };
     db.users.push(newUser);
     db.consents.push({ id: crypto.randomUUID(), userId: newUser.id, purpose: 'account_profile', granted: true, version: '1.0', at: new Date().toISOString() });
+    if (role === 'employer' && companyName.length >= 2) {
+      const slugVal = companyName.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      const company = {
+        id: crypto.randomUUID(),
+        ownerId: newUser.id,
+        name: companyName,
+        slug: slugVal || `company-${newUser.id.slice(0, 8)}`,
+        industry: companyIndustry,
+        location: companyLocation,
+        website: companyWebsite,
+        description: '',
+        taxId: '',
+        size: '',
+        branches: [],
+        culture: '',
+        benefits: [],
+        socials: [],
+        mediaUrls: [],
+        documents: [],
+        verificationStatus: 'pending_review',
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      };
+      db.companies.push(company);
+      audit(newUser.id, 'company.update', 'company');
+      audit(newUser.id, 'company.request_verification', company.id);
+      db.notifications ||= [];
+      for (const admin of db.users.filter(u => u.role === 'admin' && !u.lockedAt && !u.deletedAt)) {
+        db.notifications.push({
+          id: crypto.randomUUID(),
+          userId: admin.id,
+          type: 'moderation_company',
+          title: 'Doanh nghiệp mới đăng ký chờ xác minh',
+          message: `${companyName} (${email}) vừa tạo tài khoản và gửi yêu cầu xác minh doanh nghiệp.`,
+          href: '/moderation.html',
+          readAt: null,
+          createdAt: new Date().toISOString()
+        });
+      }
+    }
     audit(newUser.id, 'account.register'); save();
-    const verifyUrl = `${APP_BASE_URL}/?verify=${verifyToken}`;
+    const reqOrigin = req.headers.host ? `http://${req.headers.host}` : APP_BASE_URL;
+    const verifyUrl = `${process.env.NODE_ENV === 'production' ? APP_BASE_URL : reqOrigin}/?verify=${verifyToken}`;
     try { await sendMail(email, 'Xác minh email Ketnoi', `<p>Chào ${name},</p><p><a href="${verifyUrl}">Xác minh email</a> · Liên kết có hiệu lực 15 phút.</p>`); }
-    catch (error) { console.error(JSON.stringify({ event: 'email.delivery_failed', purpose: 'verify', error: error.message })); return json(res, 503, { error: 'Chưa gửi được email xác minh. Vui lòng thử lại sau.' }); }
-    return json(res, 201, { message: 'Tài khoản đã tạo. Xác minh email để bắt đầu.', ...(process.env.NODE_ENV !== 'production' && !process.env.RESEND_API_KEY ? { devVerifyUrl: verifyUrl } : {}) });
+    catch (error) {
+      console.error(JSON.stringify({ event: 'email.delivery_failed', purpose: 'verify', error: error.message }));
+      if (process.env.NODE_ENV === 'production') {
+        return json(res, 503, { error: 'Chưa gửi được email xác minh. Vui lòng thử lại sau.' });
+      }
+    }
+    return json(res, 201, {
+      message: 'Tài khoản đã tạo. Xác minh email để bắt đầu.',
+      ...(process.env.NODE_ENV !== 'production' ? { devVerifyUrl: verifyUrl, verifyToken } : {})
+    });
   }
   if (req.method === 'GET' && url.pathname === '/api/verify') {
     const account = db.users.find(u => u.verifyTokenHash && u.verifyExpiresAt > Date.now() && u.verifyTokenHash === tokenHash(url.searchParams.get('token')));
     if (!account) return json(res, 400, { error: 'Liên kết xác minh không hợp lệ hoặc đã được sử dụng.' });
-    account.verified = true; delete account.verifyTokenHash; delete account.verifyExpiresAt; audit(account.id, 'account.verify'); save();
+    account.verified = true; delete account.verifyTokenHash; delete account.verifyExpiresAt; audit(account.id, 'account.verify');
+    if (url.searchParams.get('autoLogin') === '1' && !account.lockedAt && !account.deletedAt) {
+      const token = crypto.randomBytes(32).toString('hex');
+      const sessionId = crypto.randomUUID();
+      db.sessions = db.sessions.filter(s => s.expiresAt > Date.now() && s.userId !== account.id);
+      sprint6Api.closeUserStreams(account.id);
+      db.sessions.push({ sessionId, tokenHash: tokenHash(token), uaHash: clientFingerprint(req), userId: account.id, createdAt: Date.now(), expiresAt: Date.now() + 24 * 60 * 60_000 });
+      audit(account.id, 'account.login'); save();
+      return json(res, 200, { message: 'Email đã xác minh. Bạn đã được đăng nhập tự động.', user: publicUser(account), sessionId }, { 'Set-Cookie': sessionCookie(token) });
+    }
+    save();
     return json(res, 200, { message: 'Email đã xác minh. Bạn có thể đăng nhập.' });
   }
   if (req.method === 'POST' && url.pathname === '/api/resend-verification') {
@@ -308,10 +399,11 @@ async function api(req, res, url) {
     if (!account) return json(res, 200, { message: 'Nếu tài khoản cần xác minh, liên kết mới sẽ được gửi.' });
     const verifyToken = crypto.randomBytes(32).toString('hex');
     account.verifyTokenHash = tokenHash(verifyToken); account.verifyExpiresAt = Date.now() + 15 * 60_000; save();
-    const verifyUrl = `${APP_BASE_URL}/?verify=${verifyToken}`;
+    const reqOrigin = req.headers.host ? `http://${req.headers.host}` : APP_BASE_URL;
+    const verifyUrl = `${process.env.NODE_ENV === 'production' ? APP_BASE_URL : reqOrigin}/?verify=${verifyToken}`;
     try { await sendMail(email, 'Xác minh email Ketnoi', `<p><a href="${verifyUrl}">Xác minh email</a> · Liên kết có hiệu lực 15 phút.</p>`); }
     catch (error) { console.error(JSON.stringify({ event: 'email.delivery_failed', purpose: 'verify_resend', error: error.message })); }
-    return json(res, 200, { message: 'Nếu tài khoản cần xác minh, liên kết mới sẽ được gửi.', ...(process.env.NODE_ENV !== 'production' && !process.env.RESEND_API_KEY ? { devVerifyUrl: verifyUrl } : {}) });
+    return json(res, 200, { message: 'Liên kết xác minh mới đã sẵn sàng.', ...(process.env.NODE_ENV !== 'production' ? { devVerifyUrl: verifyUrl, verifyToken } : {}) });
   }
   if (req.method === 'POST' && url.pathname === '/api/forgot-password') {
     const body = await readBody(req);
@@ -351,7 +443,7 @@ async function api(req, res, url) {
     }
     delete db.securityState.loginAttempts[key];
     if (account.lockedAt) return json(res, 403, { error: 'Tài khoản đang bị khóa. Liên hệ quản trị viên để được hỗ trợ.' });
-    if (!account.verified) return json(res, 403, { error: 'Hãy xác minh email trước khi đăng nhập.' });
+    if (!account.verified) return json(res, 403, { error: 'Hãy xác minh email trước khi đăng nhập.', needsVerification: true, email: account.email });
     if (user && user.id !== account.id) sprint6Api.closeUserStreams(user.id);
     const token = crypto.randomBytes(32).toString('hex');
     const sessionId = crypto.randomUUID();
@@ -424,22 +516,29 @@ async function api(req, res, url) {
   if (['PUT', 'PATCH'].includes(req.method) && url.pathname === '/api/profile') {
     if (user.role !== 'student') return json(res, 403, { error: 'Hồ sơ sinh viên chỉ dành cho tài khoản sinh viên.' });
     const body = await readBody(req);
-    const profile = req.method === 'PATCH' ? { ...user.profile, ...(body.profile || {}) } : (body.profile || {});
-    const fullName = cleanText(profile.fullName, 100);
-    const phone = cleanText(profile.phone, 20);
+    const incomingProfile = body.profile && typeof body.profile === 'object' ? body.profile : (body && typeof body === 'object' ? body : {});
+    const profile = req.method === 'PATCH' ? { ...user.profile, ...incomingProfile } : incomingProfile;
+    const fullName = cleanText(profile.fullName || user.profile?.fullName || user.name, 100);
+    const phone = cleanText(profile.phone, 20).replace(/[\u200B-\u200D\uFEFF]/g, '');
     if (!fullName) return json(res, 400, { error: 'Họ và tên không được để trống.' });
-    if (phone && !/^[+0-9() .-]{8,20}$/.test(phone)) return json(res, 400, { error: 'Số điện thoại chưa đúng định dạng.' });
+    if (phone && !/^[+0-9() .-]{8,20}$/.test(phone)) return json(res, 400, { error: 'Số điện thoại chưa đúng định dạng (ví dụ: 0912345678).' });
     const gradYear = cleanText(profile.gradYear, 4);
-    const gpa = cleanText(profile.gpa, 8);
-    const minimumSalaryText = cleanText(profile.minimumSalary, 12);
+    let gpa = cleanText(profile.gpa, 16).replace(/,/g, '.').replace(/\s*\/\s*(?:4(?:\.0+)?|10(?:\.0+)?)\s*$/i, '').trim();
+    if (gpa && /^\d+(?:\.\d+)?$/.test(gpa)) {
+      const gpaNum = Number(gpa);
+      if (gpaNum > 4 && gpaNum <= 10) gpa = ((gpaNum * 4) / 10).toFixed(2);
+      else if (gpaNum >= 0 && gpaNum <= 4) gpa = String(Math.round(gpaNum * 100) / 100);
+    }
+    const rawSalary = profile.minimumSalary === null || profile.minimumSalary === undefined ? '' : String(profile.minimumSalary).replace(/[.,\s]/g, '').trim();
+    const minimumSalaryText = cleanText(rawSalary, 12);
     const minimumSalary = minimumSalaryText ? Number(minimumSalaryText) : null;
     if (minimumSalaryText && (!Number.isSafeInteger(minimumSalary) || minimumSalary < 0 || minimumSalary > 1_000_000_000)) return json(res, 400, { error: 'Mức lương tối thiểu phải là số tiền VND hợp lệ.' });
     const availableWorkHours = Array.isArray(profile.availableWorkHours) ? [...new Set(profile.availableWorkHours.filter(value => ['morning', 'afternoon'].includes(value)))] : [];
     const preferredWorkModes = Array.isArray(profile.preferredWorkModes) ? [...new Set(profile.preferredWorkModes.filter(value => ['remote', 'hybrid', 'onsite'].includes(value)))] : [];
     const portfolioLinks = { github: cleanText(profile.portfolioLinks?.github, 500), design: cleanText(profile.portfolioLinks?.design, 500), project: cleanText(profile.portfolioLinks?.project, 500) };
-    if (Object.entries(portfolioLinks).some(([key, value]) => value && !validHttpUrl(value))) return json(res, 400, { error: 'Link portfolio phải là URL HTTP/HTTPS hợp lệ.' });
-    if (gradYear && (!/^\d{4}$/.test(gradYear) || Number(gradYear) < 1950 || Number(gradYear) > 2200)) return json(res, 400, { error: 'Năm tốt nghiệp cần nằm trong khoảng 1950–2200.' });
-    if (gpa && !/^(?:[0-3](?:\.\d{1,2})?|4(?:\.0{1,2})?)$/.test(gpa)) return json(res, 400, { error: 'GPA cần nằm trong khoảng 0.00–4.00.' });
+    if (Object.entries(portfolioLinks).some(([key, value]) => value && !validHttpUrl(value))) return json(res, 400, { error: 'Link portfolio phải là URL HTTP/HTTPS hợp lệ (bắt đầu bằng https://).' });
+    if (gradYear && (!/^\d{4}$/.test(gradYear) || Number(gradYear) < 1950 || Number(gradYear) > 2200)) return json(res, 400, { error: 'Năm tốt nghiệp cần là 4 chữ số (ví dụ: 2026).' });
+    if (gpa && !/^(?:[0-3](?:\.\d{1,2})?|4(?:\.0{1,2})?)$/.test(gpa)) return json(res, 400, { error: 'GPA cần nằm trong khoảng 0.00–4.00 (hoặc nhập thang 10 sẽ tự quy đổi).' });
     user.profile = {
       fullName, phone, industry: cleanText(profile.industry, 120), school: cleanText(profile.school, 160), major: cleanText(profile.major, 120),
       gradYear, gpa, location: cleanText(profile.location, 100),
@@ -450,7 +549,7 @@ async function api(req, res, url) {
       activities: Array.isArray(user.profile?.activities) ? user.profile.activities : [],
       externalLinks: Array.isArray(user.profile?.externalLinks) ? user.profile.externalLinks : [],
       onboardingCompleted: Boolean(profile.onboardingCompleted),
-      visibility: ['public', 'invited', 'private'].includes(profile.visibility) ? profile.visibility : 'private', updatedAt: new Date().toISOString()
+      visibility: ['public', 'invited', 'private'].includes(profile.visibility) ? profile.visibility : (user.profile?.visibility || 'private'), updatedAt: new Date().toISOString()
     };
     audit(user.id, 'profile.update', 'student_profile'); save();
     sprint3Api.embedProfile(db, user, save);
@@ -467,6 +566,7 @@ async function api(req, res, url) {
     sprint7Api.deleteUserData(db, user);
     sprint8Api.deleteUserData(db, user);
     sprint10Api.deleteUserData(db, user);
+    db.jobAlerts = (db.jobAlerts || []).filter(item => item.userId !== user.id);
     db.sessions = db.sessions.filter(s => s.userId !== user.id); audit(user.id, 'account.delete'); save();
     return json(res, 200, { message: 'Tài khoản đã được xóa mềm.' }, { 'Set-Cookie': clearCookie() });
   }
@@ -523,7 +623,7 @@ const server = http.createServer(async (req, res) => {
       if (!job || !company) return json(res, 404, { error: 'Không tìm thấy tin tuyển dụng.' });
       const structured = { '@context': 'https://schema.org', '@type': 'JobPosting', title: job.title, description: [job.description, job.requirements, job.benefits].filter(Boolean).join('\n\n'), datePosted: job.publishedAt, validThrough: job.expiresAt, employmentType: job.type === 'Toàn thời gian' ? 'FULL_TIME' : job.type === 'Bán thời gian' ? 'PART_TIME' : job.type === 'Thực tập' ? 'INTERN' : 'CONTRACTOR', hiringOrganization: { '@type': 'Organization', name: company.name, sameAs: company.website || undefined }, jobLocation: { '@type': 'Place', address: { '@type': 'PostalAddress', addressLocality: job.location, addressCountry: 'VN' } }, ...(job.workMode === 'Từ xa' ? { jobLocationType: 'TELECOMMUTE', applicantLocationRequirements: { '@type': 'Country', name: 'Vietnam' } } : {}), ...(job.salaryMin || job.salaryMax ? { baseSalary: { '@type': 'MonetaryAmount', currency: 'VND', value: { '@type': 'QuantitativeValue', minValue: job.salaryMin || undefined, maxValue: job.salaryMax || undefined, unitText: 'MONTH' } } } : {}) };
       const jsonLd = JSON.stringify(structured).replace(/</g, '\\u003c');
-      const html = `<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(job.title)} — ${escapeHtml(company.name)} | Ketnoi</title><meta name="description" content="${escapeHtml(job.description.slice(0, 250))}"><link rel="canonical" href="${escapeHtml(`${APP_BASE_URL}${url.pathname}`)}"><link rel="stylesheet" href="/home.css"><link rel="stylesheet" href="/site-nav.css"><link rel="stylesheet" href="/sprint2/sprint2.css"><link rel="stylesheet" href="/sprint2/detail.css"><link rel="stylesheet" href="/app-theme.css"><link rel="stylesheet" href="/redesign.css?v=20261126-no-underline"><script src="/site-nav.js?v=20261207-v6" defer></script><script type="application/ld+json">${jsonLd}</script><script src="/sprint2/job.js" defer></script></head><body><header class="topbar site-header"></header><main class="s2-shell"><a class="s2-back-link" href="/jobs.html">← Quay lại danh sách việc làm</a><div id="job-detail" class="s2-detail-layout"><p class="s2-muted">${escapeHtml(job.title)} · ${escapeHtml(company.name)} · ${escapeHtml(job.location)}</p></div></main><footer class="s2-footer">Ketnoi · Kết nối nghề nghiệp hai chiều</footer></body></html>`;
+      const html = `<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(job.title)} — ${escapeHtml(company.name)} | Ketnoi</title><meta name="description" content="${escapeHtml(job.description.slice(0, 250))}"><link rel="canonical" href="${escapeHtml(`${APP_BASE_URL}${url.pathname}`)}"><link rel="stylesheet" href="/home.css"><link rel="stylesheet" href="/site-nav.css?v=20261214-v8"><link rel="stylesheet" href="/sprint2/sprint2.css?v=20261214-v8"><link rel="stylesheet" href="/sprint2/detail.css?v=20261214-v8"><link rel="stylesheet" href="/app-theme.css"><link rel="stylesheet" href="/redesign.css?v=20261126-no-underline"><script src="/site-nav.js?v=20261214-v8" defer></script><script type="application/ld+json">${jsonLd}</script><script src="/sprint2/job.js?v=20261214-v8" defer></script></head><body><header class="topbar site-header"></header><main class="s2-shell"><a class="s2-back-link" href="/jobs.html">← Quay lại danh sách việc làm</a><div id="job-detail" class="s2-detail-layout"><p class="s2-muted">${escapeHtml(job.title)} · ${escapeHtml(company.name)} · ${escapeHtml(job.location)}</p></div></main><footer class="s2-footer">Ketnoi · Kết nối nghề nghiệp hai chiều</footer></body></html>`;
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=60' }); res.end(req.method === 'HEAD' ? undefined : html); return;
     }
     if (url.pathname === '/sitemap.xml') {

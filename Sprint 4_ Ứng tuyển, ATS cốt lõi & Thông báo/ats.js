@@ -150,6 +150,9 @@
     const result = await api('/api/sprint4/employer/jobs');
     jobs = result.jobs;
     stages = result.stages;
+    if (result.hasCompany === false) {
+      notice('Tài khoản nhà tuyển dụng chưa có Hồ sơ doanh nghiệp. Hãy vào mục Đăng tuyển hoặc Hồ sơ doanh nghiệp để khởi tạo công ty trước khi nhận hồ sơ ứng viên.');
+    }
     const select = $('#job-filter');
     const selected = new URLSearchParams(location.search).get('job') || select.value;
     select.innerHTML = `<option value="">Tất cả vị trí</option>${jobs.map(job => `<option value="${escape(job.id)}">${escape(job.title)} (${job.applicationCount})</option>`).join('')}`;

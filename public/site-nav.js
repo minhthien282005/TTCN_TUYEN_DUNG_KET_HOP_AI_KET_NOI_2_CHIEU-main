@@ -180,12 +180,13 @@
     if (!actions) return;
     if (!user) {
       const next = `${pathname}${window.location.search}${window.location.hash}`;
+      const isEmployerPage = /^\/(employer|employer-profile|ats)\.html/i.test(pathname);
       const loginUrl = `/?${new URLSearchParams({ open: 'login', next })}`;
-      const registerUrl = `/?${new URLSearchParams({ open: 'register', next })}`;
+      const registerUrl = `/?${new URLSearchParams({ open: 'register', ...(isEmployerPage ? { role: 'employer' } : {}), next })}`;
       actions.innerHTML = `<a class="btn btn-quiet" href="${loginUrl}">${escapeHtml(tr('Đăng nhập'))}</a><a class="btn btn-primary btn-small" href="${registerUrl}">${escapeHtml(tr('Bắt đầu'))} <span aria-hidden="true">↗</span></a>`;
       return;
     }
-    const name = user.profile?.fullName || user.email;
+    const name = user.profile?.fullName || user.name || user.email;
     const initial = String(name || 'U').trim().charAt(0).toUpperCase();
     actions.innerHTML = `<a class="btn btn-quiet nav-user-chip" href="/?open=account" aria-label="Tài khoản ${escapeHtml(name)}"><span class="nav-user-avatar" aria-hidden="true">${escapeHtml(initial)}</span><span class="nav-user-name">${escapeHtml(name)}</span></a><button class="btn btn-primary btn-small" id="site-logout" type="button">${escapeHtml(tr('Đăng xuất'))}</button>`;
   }

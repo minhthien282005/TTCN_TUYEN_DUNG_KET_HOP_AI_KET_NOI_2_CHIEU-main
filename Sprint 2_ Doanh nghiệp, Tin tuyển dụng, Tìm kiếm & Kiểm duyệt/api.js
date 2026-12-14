@@ -93,6 +93,44 @@ function notifyAdmins(db, type, title, message, href) {
     pushNotification(db, admin.id, type, title, message, href);
   }
 }
+function notifyMatchingJobAlerts(db, job, company) {
+  const alerts = db.jobAlerts || [];
+  if (!alerts.length) return;
+  const haystack = normalizeSearch([job.title, job.description, job.requirements, job.industry, job.type, job.level, job.location, job.workMode, ...(job.skills || []).map(item => item.skill || item), company?.name].join(' '));
+  const skills = (job.skills || []).map(item => normalizeSearch(item.skill || item));
+  const notifiedUsers = new Set();
+  for (const alert of alerts) {
+    if (notifiedUsers.has(alert.userId)) continue;
+    const student = (db.users || []).find(u => u.id === alert.userId && u.role === 'student' && !u.deletedAt && !u.lockedAt);
+    if (!student || (student.blockedCompanyIds || []).includes(job.companyId)) continue;
+    const aq = normalizeSearch(alert.q);
+    const aloc = normalizeSearch(alert.location);
+    const atype = normalizeSearch(alert.type);
+    const aind = normalizeSearch(alert.industry);
+    const askill = normalizeSearch(alert.skill);
+    const amode = text(alert.workMode, 40);
+    const asal = Math.max(0, Number(alert.salaryMin) || 0);
+    if (aq && !matchesQuery(aq, haystack)) continue;
+    if (aloc && !normalizeSearch(job.location).includes(aloc)) continue;
+    if (atype && normalizeSearch(job.type) !== atype) continue;
+    if (aind && !normalizeSearch(job.industry).includes(aind)) continue;
+    if (askill && !skills.some(v => v.includes(askill))) continue;
+    if (amode && job.workMode !== amode) continue;
+    if (asal && (job.salaryMax || job.salaryMin || 0) < asal) continue;
+    alert.matchCount = (alert.matchCount || 0) + 1;
+    alert.lastMatchedAt = new Date().toISOString();
+    if (notifiedUsers.has(alert.userId)) continue;
+    notifiedUsers.add(alert.userId);
+    pushNotification(
+      db,
+      alert.userId,
+      'job_alert',
+      `🔔 Việc mới khớp bộ lọc "${alert.name || 'Tìm việc'}"`,
+      `${job.title} tại ${company?.name || 'Doanh nghiệp'} (${job.location || job.workMode || 'Linh hoạt'}) vừa được đăng tuyển.`,
+      `/job.html?id=${encodeURIComponent(job.id)}`
+    );
+  }
+}
 
 module.exports = async function sprint2Api(req, res, url, user, { db, save, audit, tokenHash, sendMail, appBaseUrl, onJobChanged = () => {} }) {
   db.companies ||= [];
@@ -100,6 +138,7 @@ module.exports = async function sprint2Api(req, res, url, user, { db, save, audi
   db.savedJobs ||= [];
   db.jobViews ||= [];
   db.reports ||= [];
+  db.jobAlerts ||= [];
   const companiesById = new Map(db.companies.map(company => [company.id, company]));
   let jobsExpired = false;
   for (const job of db.jobs) if (job.status === 'published' && job.expiresAt && Date.parse(job.expiresAt) <= Date.now()) { job.status = 'expired'; job.updatedAt = new Date().toISOString(); jobsExpired = true; }
@@ -154,7 +193,13 @@ module.exports = async function sprint2Api(req, res, url, user, { db, save, audi
     else if (sort === 'relevance' && tokens.length) jobs.sort((a, b) => Number(normalizeSearch(b.title).includes(q)) - Number(normalizeSearch(a.title).includes(q)));
     else jobs.sort((a, b) => (b.publishedAt || b.createdAt || '').localeCompare(a.publishedAt || a.createdAt || ''));
     const total = jobs.length;
-    jobs = jobs.slice((page - 1) * pageSize, page * pageSize).map(job => publicJob(job, companiesById.get(job.companyId)));
+    const savedSet = user?.role === 'student' ? new Set(db.savedJobs.filter(s => s.userId === user.id).map(s => s.jobId)) : null;
+    const appliedMap = user?.role === 'student' ? new Map((db.applications || []).filter(a => a.studentId === user.id && a.status !== 'withdrawn').map(a => [a.jobId, a.status])) : null;
+    jobs = jobs.slice((page - 1) * pageSize, page * pageSize).map(job => {
+      const pub = publicJob(job, companiesById.get(job.companyId));
+      if (savedSet) { pub.isSaved = savedSet.has(job.id); pub.appliedStatus = appliedMap.get(job.id) || null; }
+      return pub;
+    });
     return respond(res, 200, { jobs, page, pageSize, total, pages: Math.ceil(total / pageSize) });
   }
   const detail = pathname.match(/^\/api\/jobs\/([\w-]+)$/);
@@ -167,7 +212,12 @@ module.exports = async function sprint2Api(req, res, url, user, { db, save, audi
       current.push({ userId: user.id, jobId: job.id, companyId: job.companyId, viewedAt: new Date().toISOString() });
       db.jobViews = [...other, ...current.sort((a, b) => b.viewedAt.localeCompare(a.viewedAt)).slice(0, 50)]; save();
     }
-    return respond(res, 200, { job: publicJob(job, db.companies.find(item => item.id === job.companyId), true) });
+    const pubDetail = publicJob(job, db.companies.find(item => item.id === job.companyId), true);
+    if (user?.role === 'student') {
+      pubDetail.isSaved = db.savedJobs.some(s => s.userId === user.id && s.jobId === job.id);
+      pubDetail.appliedStatus = (db.applications || []).find(a => a.studentId === user.id && a.jobId === job.id && a.status !== 'withdrawn')?.status || null;
+    }
+    return respond(res, 200, { job: pubDetail });
   }
   const publicCompanyRoute = pathname.match(/^\/api\/companies\/([\w-]+)$/);
   if (req.method === 'GET' && publicCompanyRoute) {
@@ -391,6 +441,59 @@ module.exports = async function sprint2Api(req, res, url, user, { db, save, audi
     const history = db.jobViews.filter(item => item.userId === user.id).sort((a, b) => b.viewedAt.localeCompare(a.viewedAt)).slice(0, 50).map(item => ({ ...item, job: publicJob(db.jobs.find(job => job.id === item.jobId) || {}, db.companies.find(company => company.id === item.companyId)) }));
     return respond(res, 200, { history });
   }
+  if (pathname === '/api/student/job-alerts' && req.method === 'GET') {
+    if (!user) return failAuth(); if (user.role !== 'student') return respond(res, 403, { error: 'Chức năng thông báo việc làm dành cho sinh viên.' });
+    const alerts = db.jobAlerts.filter(item => item.userId === user.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return respond(res, 200, { alerts });
+  }
+  if (pathname === '/api/student/job-alerts' && req.method === 'POST') {
+    if (!user) return failAuth(); if (user.role !== 'student') return respond(res, 403, { error: 'Chức năng thông báo việc làm dành cho sinh viên.' });
+    const body = await read(); if (!body) return;
+    const qVal = text(body.q, 120);
+    const locVal = text(body.location, 100);
+    const typeVal = jobTypes.includes(text(body.type, 50)) ? text(body.type, 50) : '';
+    const indVal = text(body.industry, 120);
+    const skillVal = text(body.skill, 80);
+    const modeVal = workModes.includes(text(body.workMode, 30)) ? text(body.workMode, 30) : '';
+    const salVal = Math.max(0, Number(body.salaryMin) || 0);
+    if (!qVal && !locVal && !typeVal && !indVal && !skillVal && !modeVal && !salVal) {
+      return respond(res, 400, { error: 'Hãy chọn ít nhất 1 tiêu chí lọc (từ khóa, địa điểm, ngành, loại hình hoặc mức lương) trước khi lưu thông báo việc mới.' });
+    }
+    const ownAlerts = db.jobAlerts.filter(item => item.userId === user.id);
+    if (ownAlerts.length >= 20) return respond(res, 409, { error: 'Bạn đã lưu tối đa 20 bộ lọc thông báo việc làm.' });
+    const summaryParts = [qVal, skillVal, indVal, typeVal, locVal, modeVal, salVal ? `≥ ${salVal.toLocaleString('vi-VN')}đ` : ''].filter(Boolean);
+    const autoName = text(body.name, 100) || summaryParts.slice(0, 3).join(' · ') || 'Bộ lọc việc làm';
+    const sig = [qVal, locVal, typeVal, indVal, skillVal, modeVal, salVal].map(v => String(v ?? '').toLowerCase()).join('|');
+    const existing = ownAlerts.find(a => [a.q || '', a.location || '', a.type || '', a.industry || '', a.skill || '', a.workMode || '', Number(a.salaryMin) || 0].map(v => String(v ?? '').toLowerCase()).join('|') === sig);
+    if (existing) return respond(res, 200, { alert: existing, existed: true });
+    const alert = {
+      id: crypto.randomUUID(),
+      userId: user.id,
+      name: autoName,
+      q: qVal,
+      location: locVal,
+      type: typeVal,
+      industry: indVal,
+      skill: skillVal,
+      workMode: modeVal,
+      salaryMin: salVal,
+      createdAt: new Date().toISOString()
+    };
+    db.jobAlerts.push(alert);
+    audit(user.id, 'student.job_alert.create', alert.id);
+    save();
+    return respond(res, 201, { alert });
+  }
+  const deleteAlert = pathname.match(/^\/api\/student\/job-alerts\/([\w-]+)$/);
+  if (req.method === 'DELETE' && deleteAlert) {
+    if (!user) return failAuth(); if (user.role !== 'student') return respond(res, 403, { error: 'Chức năng thông báo việc làm dành cho sinh viên.' });
+    const before = db.jobAlerts.length;
+    db.jobAlerts = db.jobAlerts.filter(item => !(item.userId === user.id && item.id === deleteAlert[1]));
+    if (db.jobAlerts.length === before) return respond(res, 404, { error: 'Không tìm thấy bộ lọc đã lưu.' });
+    audit(user.id, 'student.job_alert.delete', deleteAlert[1]);
+    save();
+    return respond(res, 200, { message: 'Đã xóa bộ lọc thông báo việc mới.' });
+  }
   if (pathname === '/api/student/privacy' && req.method === 'GET') {
     if (!user) return failAuth(); if (user.role !== 'student') return respond(res, 403, { error: 'Chức năng này dành cho sinh viên.' });
     const blocked = new Set(user.blockedCompanyIds || []);
@@ -539,7 +642,10 @@ module.exports = async function sprint2Api(req, res, url, user, { db, save, audi
     if (body.action === 'approve' && (!job.expiresAt || Date.parse(job.expiresAt) <= Date.now())) return respond(res, 400, { error: 'Tin cần có hạn đăng hợp lệ trong tương lai trước khi duyệt.' });
     if (body.action !== 'approve' && text(body.note, 500).length < 5) return respond(res, 400, { error: 'Cần ghi lý do để nhà tuyển dụng biết nội dung cần xử lý.' });
     job.status = body.action === 'approve' ? 'published' : body.action === 'reject' ? 'rejected' : body.action === 'request_changes' ? 'needs_changes' : 'closed'; job.moderationNote = body.action === 'approve' ? '' : text(body.note, 500); job.updatedAt = new Date().toISOString();
-    if (body.action === 'approve') job.publishedAt = new Date().toISOString();
+    if (body.action === 'approve') {
+      job.publishedAt = new Date().toISOString();
+      notifyMatchingJobAlerts(db, job, db.companies.find(item => item.id === job.companyId));
+    }
     pushNotification(
       db,
       job.ownerId,
